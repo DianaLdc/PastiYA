@@ -1,0 +1,647 @@
+package com.example.pastiya.screens
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.example.pastiya.data.Medicamento
+import com.example.pastiya.data.MedicamentoDao
+import kotlinx.coroutines.launch
+
+private val FondoMedicinas = Color(0xFFFAF4F4)
+private val TerracotaMedicinas = Color(0xFFB85F4B)
+private val TextoMedicinas = Color(0xFF453A38)
+private val TextoSecundarioMedicinas = Color(0xFF746663)
+private val IndicadorMedicinas = Color(0xFFF5E4E0)
+private val BordeDiasMedicinas = Color(0xFFE9D8D2)
+
+@Composable
+fun PantallaMedicinas(
+    dao: MedicamentoDao,
+    onIrAHoy: () -> Unit,
+    onIrAHistorial: () -> Unit,
+    onIrAPasti: () -> Unit
+) {
+    var mostrarFormulario by remember { mutableStateOf(false) }
+
+    var medicamentoSeleccionado by remember {
+        mutableStateOf<Medicamento?>(null)
+    }
+
+    val scope = rememberCoroutineScope()
+    val medicamentos by dao.listar().collectAsState(initial = emptyList())
+
+    when {
+        mostrarFormulario -> {
+            PantallaAgregarMedicamento(
+                onVolver = {
+                    mostrarFormulario = false
+                },
+                medicamentosExistentes = medicamentos.map {
+                    it.nombre to it.horario
+                },
+                onGuardar = {
+                        nombre,
+                        presentacion,
+                        dosis,
+                        unidad,
+                        fechaInicio,
+                        fechaFinal,
+                        cantidad,
+                        frecuencia,
+                        horario,
+                        diasSemana ->
+
+                    val medicamento = Medicamento(
+                        nombre = nombre,
+                        presentacion = presentacion,
+                        dosis = dosis,
+                        unidad = unidad,
+                        fechaInicio = fechaInicio,
+                        fechaFinal = fechaFinal,
+                        cantidadDisponible = cantidad,
+                        frecuencia = frecuencia,
+                        horario = horario,
+                        diasSemana = diasSemana.joinToString(",")
+                    )
+
+                    scope.launch {
+                        dao.insertar(medicamento)
+                        mostrarFormulario = false
+                    }
+                }
+            )
+        }
+
+        medicamentoSeleccionado != null -> {
+            PantallaDetalleMedicamento(
+                medicamento = medicamentoSeleccionado!!,
+                onVolver = {
+                    medicamentoSeleccionado = null
+                }
+            )
+        }
+
+        else -> {
+            Scaffold(
+                containerColor = FondoMedicinas,
+                bottomBar = {
+                    BarraInferior(
+                        seleccionada = "Medicinas",
+                        onIrAHoy = onIrAHoy,
+                        onIrAMedicinas = {},
+                        onIrAHistorial = onIrAHistorial,
+                        onIrAPasti = onIrAPasti
+                    )
+                },
+                floatingActionButton = {
+                    FloatingActionButton(
+                        onClick = {
+                            mostrarFormulario = true
+                        },
+                        containerColor = TerracotaMedicinas,
+                        contentColor = Color.White
+                    ) {
+                        Text("+", fontSize = 30.sp)
+                    }
+                }
+            ) { innerPadding ->
+
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(FondoMedicinas)
+                        .padding(innerPadding)
+                ) {
+
+                    Text(
+                        text = "Mis medicinas",
+                        fontSize = 30.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = TerracotaMedicinas,
+                        modifier = Modifier.padding(
+                            start = 20.dp,
+                            top = 24.dp,
+                            end = 20.dp
+                        )
+                    )
+
+                    Text(
+                        text = "Aquí puedes revisar y agregar tus medicinas.",
+                        fontSize = 17.sp,
+                        color = TextoMedicinas,
+                        modifier = Modifier.padding(
+                            start = 20.dp,
+                            top = 6.dp,
+                            end = 20.dp,
+                            bottom = 18.dp
+                        )
+                    )
+
+                    if (medicamentos.isEmpty()) {
+
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(24.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally
+                            ) {
+                                Text(
+                                    text = "♡",
+                                    fontSize = 48.sp,
+                                    color = TerracotaMedicinas
+                                )
+
+                                Spacer(modifier = Modifier.height(12.dp))
+
+                                Text(
+                                    text = "Aún no tienes medicinas",
+                                    fontSize = 20.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = TextoMedicinas
+                                )
+
+                                Spacer(modifier = Modifier.height(6.dp))
+
+                                Text(
+                                    text = "Pulsa el botón + para agregar tu primera medicina.",
+                                    fontSize = 16.sp,
+                                    color = TextoSecundarioMedicinas
+                                )
+                            }
+                        }
+
+                    } else {
+
+                        Text(
+                            text = "Mis medicamentos (${medicamentos.size})",
+                            fontSize = 21.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = TextoMedicinas,
+                            modifier = Modifier.padding(
+                                horizontal = 20.dp,
+                                vertical = 8.dp
+                            )
+                        )
+
+                        LazyColumn(
+                            modifier = Modifier.fillMaxSize(),
+                            contentPadding = PaddingValues(
+                                start = 16.dp,
+                                end = 16.dp,
+                                top = 8.dp,
+                                bottom = 20.dp
+                            ),
+                            verticalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            items(medicamentos) { medicamento ->
+
+                                TarjetaMedicamento(
+                                    medicamento = medicamento,
+                                    onClick = {
+                                        medicamentoSeleccionado = medicamento
+                                    }
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+// TARJETA RESUMIDA
+
+@Composable
+private fun TarjetaMedicamento(
+    medicamento: Medicamento,
+    onClick: () -> Unit
+) {
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable { onClick() },
+        shape = RoundedCornerShape(20.dp),
+        colors = CardDefaults.cardColors(
+            containerColor = Color.White
+        ),
+        elevation = CardDefaults.cardElevation(
+            defaultElevation = 2.dp
+        )
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+
+            Box(
+                modifier = Modifier
+                    .size(52.dp)
+                    .background(
+                        IndicadorMedicinas,
+                        CircleShape
+                    ),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = "✚",
+                    fontSize = 25.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = TerracotaMedicinas
+                )
+            }
+
+            Spacer(modifier = Modifier.size(14.dp))
+
+            Column(
+                modifier = Modifier.weight(1f)
+            ) {
+                Text(
+                    text = medicamento.nombre,
+                    fontSize = 19.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = TextoMedicinas
+                )
+
+                Spacer(modifier = Modifier.height(4.dp))
+
+                Text(
+                    text = "${medicamento.dosis} ${medicamento.unidad} · ${medicamento.presentacion}",
+                    fontSize = 14.sp,
+                    color = TextoSecundarioMedicinas
+                )
+
+                Spacer(modifier = Modifier.height(6.dp))
+
+                Text(
+                    text = medicamento.frecuencia,
+                    fontSize = 13.sp,
+                    color = TextoSecundarioMedicinas
+                )
+            }
+
+            Spacer(modifier = Modifier.size(8.dp))
+
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Box(
+                    modifier = Modifier
+                        .background(
+                            IndicadorMedicinas,
+                            RoundedCornerShape(12.dp)
+                        )
+                        .padding(
+                            horizontal = 10.dp,
+                            vertical = 8.dp
+                        )
+                ) {
+                    Text(
+                        text = medicamento.horario,
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = TerracotaMedicinas
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(4.dp))
+
+                Text(
+                    text = "Horario",
+                    fontSize = 11.sp,
+                    color = TextoSecundarioMedicinas
+                )
+            }
+        }
+    }
+}
+
+// PANTALLA DE DETALLES
+
+@Composable
+private fun PantallaDetalleMedicamento(
+    medicamento: Medicamento,
+    onVolver: () -> Unit
+) {
+    Scaffold(
+        containerColor = FondoMedicinas
+    ) { innerPadding ->
+
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(innerPadding)
+                .background(FondoMedicinas)
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 20.dp, vertical = 16.dp)
+        ) {
+
+            Text(
+                text = "‹  Volver a mis medicinas",
+                fontSize = 17.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = TerracotaMedicinas,
+                modifier = Modifier.clickable {
+                    onVolver()
+                }
+            )
+
+            Spacer(modifier = Modifier.height(28.dp))
+
+            Box(
+                modifier = Modifier
+                    .size(76.dp)
+                    .background(
+                        IndicadorMedicinas,
+                        CircleShape
+                    ),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = "✚",
+                    fontSize = 36.sp,
+                    color = TerracotaMedicinas
+                )
+            }
+
+            Spacer(modifier = Modifier.height(16.dp))
+
+            Text(
+                text = medicamento.nombre,
+                fontSize = 30.sp,
+                fontWeight = FontWeight.Bold,
+                color = TerracotaMedicinas
+            )
+
+            Text(
+                text = medicamento.presentacion,
+                fontSize = 17.sp,
+                color = TextoSecundarioMedicinas
+            )
+
+            Spacer(modifier = Modifier.height(24.dp))
+
+            SeccionDetalle(
+                titulo = "Dosis y cantidad"
+            ) {
+                FilaDetalle(
+                    titulo = "Dosis por toma",
+                    valor = "${medicamento.dosis} ${medicamento.unidad}"
+                )
+
+                FilaDetalle(
+                    titulo = "Cantidad disponible",
+                    valor = "${medicamento.cantidadDisponible} ${medicamento.unidad}"
+                )
+            }
+
+            Spacer(modifier = Modifier.height(16.dp))
+
+            SeccionDetalle(
+                titulo = "Horario del tratamiento"
+            ) {
+                FilaDetalle(
+                    titulo = "Frecuencia",
+                    valor = medicamento.frecuencia
+                )
+
+                FilaDetalle(
+                    titulo = "Hora de toma",
+                    valor = medicamento.horario
+                )
+
+                Spacer(modifier = Modifier.height(12.dp))
+
+                DiasSemanaMedicamento(
+                    diasSemana = medicamento.diasSemana
+                )
+            }
+
+            Spacer(modifier = Modifier.height(16.dp))
+
+            SeccionDetalle(
+                titulo = "Duración del tratamiento"
+            ) {
+                FilaDetalle(
+                    titulo = "Fecha de inicio",
+                    valor = medicamento.fechaInicio
+                )
+
+                FilaDetalle(
+                    titulo = "Fecha de finalización",
+                    valor = medicamento.fechaFinal
+                )
+            }
+
+            Spacer(modifier = Modifier.height(24.dp))
+
+            Button(
+                onClick = onVolver,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(56.dp),
+                shape = RoundedCornerShape(16.dp),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = TerracotaMedicinas,
+                    contentColor = Color.White
+                )
+            ) {
+                Text(
+                    text = "Volver a mis medicinas",
+                    fontSize = 17.sp,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+
+            Spacer(modifier = Modifier.height(16.dp))
+        }
+    }
+}
+
+// DÍAS DE LA SEMANA
+
+@Composable
+private fun DiasSemanaMedicamento(
+    diasSemana: String
+) {
+    val dias = listOf(
+        "Lunes" to "L",
+        "Martes" to "M",
+        "Miércoles" to "M",
+        "Jueves" to "J",
+        "Viernes" to "V",
+        "Sábado" to "S",
+        "Domingo" to "D"
+    )
+
+    val seleccionados = diasSemana
+        .split(",")
+        .map { it.trim() }
+
+    Column(
+        modifier = Modifier.fillMaxWidth()
+    ) {
+
+        Text(
+            text = "Días de toma",
+            fontSize = 16.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = TextoMedicinas
+        )
+
+        Spacer(modifier = Modifier.height(12.dp))
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(5.dp)
+        ) {
+            dias.forEach { (nombre, letra) ->
+
+                val activo = seleccionados.any {
+                    it.equals(nombre, ignoreCase = true)
+                }
+
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .background(
+                            color = if (activo) {
+                                TerracotaMedicinas
+                            } else {
+                                Color(0xFFFFFBF7)
+                            },
+                            shape = RoundedCornerShape(12.dp)
+                        )
+                        .border(
+                            width = 1.dp,
+                            color = if (activo) {
+                                TerracotaMedicinas
+                            } else {
+                                BordeDiasMedicinas
+                            },
+                            shape = RoundedCornerShape(12.dp)
+                        )
+                        .padding(vertical = 11.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Text(
+                        text = letra,
+                        fontSize = 16.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = if (activo) {
+                            Color.White
+                        } else {
+                            TextoSecundarioMedicinas
+                        }
+                    )
+                }
+            }
+        }
+
+    }
+}
+
+// TARJETA DE CADA SECCIÓN
+
+@Composable
+private fun SeccionDetalle(
+    titulo: String,
+    contenido: @Composable () -> Unit
+) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(20.dp),
+        colors = CardDefaults.cardColors(
+            containerColor = Color.White
+        ),
+        elevation = CardDefaults.cardElevation(
+            defaultElevation = 2.dp
+        )
+    ) {
+        Column(
+            modifier = Modifier.padding(18.dp)
+        ) {
+            Text(
+                text = titulo,
+                fontSize = 19.sp,
+                fontWeight = FontWeight.Bold,
+                color = TerracotaMedicinas
+            )
+
+            Spacer(modifier = Modifier.height(12.dp))
+
+            contenido()
+        }
+    }
+}
+
+// FILA DE INFORMACIÓN
+
+@Composable
+private fun FilaDetalle(
+    titulo: String,
+    valor: String
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 7.dp)
+    ) {
+        Text(
+            text = titulo,
+            fontSize = 14.sp,
+            color = TextoSecundarioMedicinas
+        )
+
+        Spacer(modifier = Modifier.height(3.dp))
+
+        Text(
+            text = valor.ifBlank { "No especificado" },
+            fontSize = 17.sp,
+            fontWeight = FontWeight.Medium,
+            color = TextoMedicinas
+        )
+    }
+}
