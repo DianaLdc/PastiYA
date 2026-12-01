@@ -50,6 +50,18 @@ import java.time.LocalTime
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 import java.util.concurrent.TimeUnit
+import android.Manifest
+import android.app.AlarmManager
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.net.Uri
+import android.os.Build
+import android.provider.Settings
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.runtime.LaunchedEffect
+import androidx.core.content.ContextCompat
+import com.example.pastiya.alarma.AlarmaScheduler
 
 private val FondoPasti = Color(0xFFFAF4F4)
 private val TerracotaPasti = Color(0xFFB85F4B)
@@ -93,6 +105,32 @@ class MainActivity : ComponentActivity() {
             "pastiya",
             MODE_PRIVATE
         )
+        // Permiso de notificaciones (Android 13 o superior)
+        val pedirNotificaciones = registerForActivityResult(
+            ActivityResultContracts.RequestPermission()
+        ) { }
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            ContextCompat.checkSelfPermission(
+                this,
+                Manifest.permission.POST_NOTIFICATIONS
+            ) != PackageManager.PERMISSION_GRANTED
+        ) {
+            pedirNotificaciones.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
+
+        // Permiso de alarmas exactas (solo Android 12 y 12L lo piden)
+        val alarmManager = getSystemService(Context.ALARM_SERVICE) as AlarmManager
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+            !alarmManager.canScheduleExactAlarms()
+        ) {
+            startActivity(
+                Intent(
+                    Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM,
+                    Uri.parse("package:$packageName")
+                )
+            )
+        }
 
         setContent {
 
@@ -102,6 +140,11 @@ class MainActivity : ComponentActivity() {
 
                 val medicamentos by dao.listar()
                     .collectAsState(initial = emptyList())
+                // Cada vez que cambie la lista de medicinas, se programan
+                // las alarmas que faltan para hoy.
+                LaunchedEffect(medicamentos) {
+                    AlarmaScheduler.programarHoy(this@MainActivity, medicamentos)
+                }
 
                 val registrosBD by dao.listarRegistros()
                     .collectAsState(initial = emptyList())
