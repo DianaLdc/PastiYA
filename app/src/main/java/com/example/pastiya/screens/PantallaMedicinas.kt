@@ -86,7 +86,8 @@ fun PantallaMedicinas(
                         cantidad,
                         frecuencia,
                         horario,
-                        diasSemana ->
+                        diasSemana,
+                        estiloAviso ->
 
                     val medicamento = Medicamento(
                         nombre = nombre,
@@ -98,7 +99,8 @@ fun PantallaMedicinas(
                         cantidadDisponible = cantidad,
                         frecuencia = frecuencia,
                         horario = horario,
-                        diasSemana = diasSemana.joinToString(",")
+                        diasSemana = diasSemana.joinToString(","),
+                        estiloAviso = estiloAviso
                     )
 
                     scope.launch {

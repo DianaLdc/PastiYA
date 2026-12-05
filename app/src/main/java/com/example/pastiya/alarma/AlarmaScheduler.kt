@@ -75,7 +75,8 @@ object AlarmaScheduler {
                     millis = millis,
                     codigo = med.id * 100 + indice,
                     nombre = med.nombre,
-                    dosis = "${med.dosis} ${med.unidad}"
+                    dosis = "${med.dosis} ${med.unidad}",
+                    estilo = med.estiloAviso
                 )
             }
         }
@@ -92,7 +93,8 @@ object AlarmaScheduler {
             millis = System.currentTimeMillis() + segundos * 1000L,
             codigo = 999999,
             nombre = "Medicina de prueba",
-            dosis = "1 pastilla"
+            dosis = "1 pastilla",
+            estilo = "VOZ"
         )
     }
 
@@ -102,12 +104,14 @@ object AlarmaScheduler {
         millis: Long,
         codigo: Int,
         nombre: String,
-        dosis: String
+        dosis: String,
+        estilo: String
     ) {
         val intent = Intent(context, AlarmaReceiver::class.java).apply {
             putExtra(AlarmaReceiver.EXTRA_NOMBRE, nombre)
             putExtra(AlarmaReceiver.EXTRA_DOSIS, dosis)
             putExtra(AlarmaReceiver.EXTRA_ID, codigo)
+            putExtra(AlarmaReceiver.EXTRA_ESTILO, estilo)
         }
 
         val pendingIntent = PendingIntent.getBroadcast(

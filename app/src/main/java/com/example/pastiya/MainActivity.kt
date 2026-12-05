@@ -401,6 +401,11 @@ class MainActivity : ComponentActivity() {
 
                             onIrAHistorial = {
                                 navegarA("historial")
+                            },
+
+                            onReiniciar = {
+                                preferencias.edit().clear().apply()
+                                navegarA("bienvenida")
                             }
                         )
 
