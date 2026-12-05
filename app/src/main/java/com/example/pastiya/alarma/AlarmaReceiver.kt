@@ -13,18 +13,24 @@ import android.content.pm.PackageManager
 import android.media.AudioAttributes
 import android.media.RingtoneManager
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import com.example.pastiya.MainActivity
+import java.util.concurrent.atomic.AtomicBoolean
 
 class AlarmaReceiver : BroadcastReceiver() {
 
     companion object {
         const val CANAL_ID = "pastiya_recordatorios"
+        const val CANAL_VOZ = "pastiya_voz"
+        const val CANAL_VIBRACION = "pastiya_vibracion"
         const val EXTRA_NOMBRE = "extra_nombre"
         const val EXTRA_DOSIS = "extra_dosis"
         const val EXTRA_ID = "extra_id"
+        const val EXTRA_ESTILO = "extra_estilo"
     }
 
     @SuppressLint("MissingPermission")
@@ -32,8 +38,15 @@ class AlarmaReceiver : BroadcastReceiver() {
         val nombre = intent.getStringExtra(EXTRA_NOMBRE) ?: "tu medicina"
         val dosis = intent.getStringExtra(EXTRA_DOSIS) ?: ""
         val idNotificacion = intent.getIntExtra(EXTRA_ID, 0)
+        val estilo = intent.getStringExtra(EXTRA_ESTILO) ?: "ALARMA"
 
-        crearCanal(context)
+        crearCanales(context)
+
+        val canal = when (estilo) {
+            "VOZ" -> CANAL_VOZ
+            "VIBRACION" -> CANAL_VIBRACION
+            else -> CANAL_ID
+        }
 
         val abrirApp = PendingIntent.getActivity(
             context,
@@ -45,12 +58,12 @@ class AlarmaReceiver : BroadcastReceiver() {
         )
 
         // Lo que se ve con el celular bloqueado: sin nombre del medicamento
-        val versionPublica = NotificationCompat.Builder(context, CANAL_ID)
+        val versionPublica = NotificationCompat.Builder(context, canal)
             .setSmallIcon(android.R.drawable.ic_dialog_info)
             .setContentTitle("Es hora de tu recordatorio")
             .build()
 
-        val notificacion = NotificationCompat.Builder(context, CANAL_ID)
+        val notificacion = NotificationCompat.Builder(context, canal)
             .setSmallIcon(android.R.drawable.ic_dialog_info)
             .setContentTitle("Es hora de tu medicina")
             .setContentText("$nombre $dosis".trim())
@@ -71,30 +84,78 @@ class AlarmaReceiver : BroadcastReceiver() {
         if (permisoOk) {
             NotificationManagerCompat.from(context).notify(idNotificacion, notificacion)
         }
+
+        if (estilo == "VOZ") {
+            // goAsync mantiene vivo el receptor mientras Pasti habla
+            val pendiente = goAsync()
+            val yaTermino = AtomicBoolean(false)
+            val terminar = {
+                if (yaTermino.compareAndSet(false, true)) pendiente.finish()
+            }
+
+            // Seguro: si algo falla, se cierra solo a los 9 segundos
+            Handler(Looper.getMainLooper()).postDelayed({ terminar() }, 9000)
+
+            PastiVoz.decir(
+                context,
+                "Hola, soy Pasti. Es hora de tu medicina: $nombre",
+                terminar
+            )
+        }
     }
 
-    private fun crearCanal(context: Context) {
+    private fun crearCanales(context: Context) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
 
+        val manager = context.getSystemService(NotificationManager::class.java)
+
+        // 1) Alarma: suena como alarma y vibra
         val sonido = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)
         val atributos = AudioAttributes.Builder()
             .setUsage(AudioAttributes.USAGE_ALARM)
             .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
             .build()
 
-        val canal = NotificationChannel(
+        val canalAlarma = NotificationChannel(
             CANAL_ID,
-            "Recordatorios de medicinas",
+            "Alarma de medicinas",
             NotificationManager.IMPORTANCE_HIGH
         ).apply {
-            description = "Avisos para tomar tus medicinas"
+            description = "Suena como alarma para tomar tus medicinas"
             setSound(sonido, atributos)
             enableVibration(true)
             vibrationPattern = longArrayOf(0, 500, 300, 500)
             lockscreenVisibility = Notification.VISIBILITY_PRIVATE
         }
 
-        context.getSystemService(NotificationManager::class.java)
-            .createNotificationChannel(canal)
+        // 2) Voz de Pasti: sin sonido propio, la voz la pone PastiVoz
+        val canalVoz = NotificationChannel(
+            CANAL_VOZ,
+            "Voz de Pasti",
+            NotificationManager.IMPORTANCE_HIGH
+        ).apply {
+            description = "Pasti te dice el nombre de tu medicina"
+            setSound(null, null)
+            enableVibration(true)
+            vibrationPattern = longArrayOf(0, 300)
+            lockscreenVisibility = Notification.VISIBILITY_PRIVATE
+        }
+
+        // 3) Solo vibración
+        val canalVibracion = NotificationChannel(
+            CANAL_VIBRACION,
+            "Solo vibración",
+            NotificationManager.IMPORTANCE_HIGH
+        ).apply {
+            description = "Vibra para avisarte, sin sonido"
+            setSound(null, null)
+            enableVibration(true)
+            vibrationPattern = longArrayOf(0, 600, 300, 600, 300, 600)
+            lockscreenVisibility = Notification.VISIBILITY_PRIVATE
+        }
+
+        manager.createNotificationChannel(canalAlarma)
+        manager.createNotificationChannel(canalVoz)
+        manager.createNotificationChannel(canalVibracion)
     }
 }
