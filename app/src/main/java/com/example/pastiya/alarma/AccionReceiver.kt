@@ -1,0 +1,91 @@
+package com.example.pastiya.alarma
+
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.widget.Toast
+import androidx.core.app.NotificationManagerCompat
+import com.example.pastiya.data.AppDatabase
+import com.example.pastiya.data.RegistroToma
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import java.time.LocalDate
+import java.time.LocalTime
+import java.time.format.DateTimeFormatter
+import java.util.Locale
+
+class AccionReceiver : BroadcastReceiver() {
+
+    companion object {
+        const val ACCION_TOMADA = "com.example.pastiya.ACCION_TOMADA"
+        const val ACCION_POSPONER = "com.example.pastiya.ACCION_POSPONER"
+        const val MINUTOS_POSPONER = 10
+    }
+
+    override fun onReceive(context: Context, intent: Intent) {
+        val nombre = intent.getStringExtra(AlarmaReceiver.EXTRA_NOMBRE) ?: "tu medicina"
+        val dosis = intent.getStringExtra(AlarmaReceiver.EXTRA_DOSIS) ?: ""
+        val codigo = intent.getIntExtra(AlarmaReceiver.EXTRA_ID, 0)
+        val medId = intent.getIntExtra(AlarmaReceiver.EXTRA_MED_ID, 0)
+        val hora = intent.getStringExtra(AlarmaReceiver.EXTRA_HORA) ?: ""
+
+        NotificationManagerCompat.from(context).cancel(codigo)
+
+        when (intent.action) {
+            ACCION_TOMADA -> {
+                Toast.makeText(context, "¡Listo! Tomaste tu medicina", Toast.LENGTH_LONG).show()
+
+                if (medId != 0 && hora.isNotBlank()) {
+                    val pendingResult = goAsync()
+                    CoroutineScope(Dispatchers.IO).launch {
+                        try {
+                            marcarTomada(context, medId, nombre, hora)
+                        } finally {
+                            pendingResult.finish()
+                        }
+                    }
+                }
+            }
+
+            ACCION_POSPONER -> {
+                Toast.makeText(
+                    context,
+                    "Te aviso de nuevo en $MINUTOS_POSPONER minutos",
+                    Toast.LENGTH_LONG
+                ).show()
+
+                AlarmaScheduler.posponer(
+                    context, nombre, dosis, medId, hora, codigo, MINUTOS_POSPONER
+                )
+            }
+        }
+    }
+
+    private suspend fun marcarTomada(
+        context: Context,
+        medId: Int,
+        nombre: String,
+        hora: String
+    ) {
+        val dao = AppDatabase.obtener(context.applicationContext).medicamentoDao()
+        val fechaISO = LocalDate.now().format(DateTimeFormatter.ISO_LOCAL_DATE)
+        val ahora = LocalTime.now().format(DateTimeFormatter.ofPattern("hh:mm a", Locale.US))
+
+        val existente = dao.buscarRegistro(medId, fechaISO, hora)
+        if (existente == null) {
+            dao.insertarRegistro(
+                RegistroToma(
+                    medicamentoId = medId,
+                    medicamentoNombre = nombre,
+                    fecha = fechaISO,
+                    horaProgramada = hora,
+                    estado = "TOMADA",
+                    horaConfirmacion = ahora
+                )
+            )
+        } else {
+            dao.actualizarEstado(existente.id, "TOMADA", ahora)
+        }
+    }
+}

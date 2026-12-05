@@ -16,7 +16,6 @@ import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
-import com.example.pastiya.MainActivity
 
 class AlarmaReceiver : BroadcastReceiver() {
 
@@ -25,6 +24,8 @@ class AlarmaReceiver : BroadcastReceiver() {
         const val EXTRA_NOMBRE = "extra_nombre"
         const val EXTRA_DOSIS = "extra_dosis"
         const val EXTRA_ID = "extra_id"
+        const val EXTRA_MED_ID = "extra_med_id"
+        const val EXTRA_HORA = "extra_hora"
     }
 
     @SuppressLint("MissingPermission")
@@ -32,17 +33,44 @@ class AlarmaReceiver : BroadcastReceiver() {
         val nombre = intent.getStringExtra(EXTRA_NOMBRE) ?: "tu medicina"
         val dosis = intent.getStringExtra(EXTRA_DOSIS) ?: ""
         val idNotificacion = intent.getIntExtra(EXTRA_ID, 0)
+        val medId = intent.getIntExtra(EXTRA_MED_ID, 0)
+        val hora = intent.getStringExtra(EXTRA_HORA) ?: ""
 
         crearCanal(context)
 
-        val abrirApp = PendingIntent.getActivity(
+        // Pantalla grande de recordatorio (también salta sobre el bloqueo)
+        val intentAlarma = Intent(context, AlarmaActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            putExtra(EXTRA_NOMBRE, nombre)
+            putExtra(EXTRA_DOSIS, dosis)
+            putExtra(EXTRA_ID, idNotificacion)
+            putExtra(EXTRA_MED_ID, medId)
+            putExtra(EXTRA_HORA, hora)
+        }
+        val abrirAlarma = PendingIntent.getActivity(
             context,
-            0,
-            Intent(context, MainActivity::class.java).apply {
-                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
-            },
-            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+            idNotificacion * 10 + 3,
+            intentAlarma,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
+
+        // Botones de la notificación
+        fun accion(codigoAccion: String, sufijo: Int): PendingIntent {
+            val i = Intent(context, AccionReceiver::class.java).apply {
+                action = codigoAccion
+                putExtra(EXTRA_NOMBRE, nombre)
+                putExtra(EXTRA_DOSIS, dosis)
+                putExtra(EXTRA_ID, idNotificacion)
+                putExtra(EXTRA_MED_ID, medId)
+                putExtra(EXTRA_HORA, hora)
+            }
+            return PendingIntent.getBroadcast(
+                context,
+                idNotificacion * 10 + sufijo,
+                i,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+        }
 
         // Lo que se ve con el celular bloqueado: sin nombre del medicamento
         val versionPublica = NotificationCompat.Builder(context, CANAL_ID)
@@ -58,8 +86,15 @@ class AlarmaReceiver : BroadcastReceiver() {
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
             .setPublicVersion(versionPublica)
-            .setContentIntent(abrirApp)
+            .setContentIntent(abrirAlarma)
+            .setFullScreenIntent(abrirAlarma, true)
             .setAutoCancel(true)
+            .addAction(0, "Ya la tomé", accion(AccionReceiver.ACCION_TOMADA, 1))
+            .addAction(
+                0,
+                "Posponer ${AccionReceiver.MINUTOS_POSPONER} min",
+                accion(AccionReceiver.ACCION_POSPONER, 2)
+            )
             .build()
 
         val permisoOk = Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
