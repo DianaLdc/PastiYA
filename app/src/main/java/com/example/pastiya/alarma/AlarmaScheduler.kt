@@ -75,9 +75,7 @@ object AlarmaScheduler {
                     millis = millis,
                     codigo = med.id * 100 + indice,
                     nombre = med.nombre,
-                    dosis = "${med.dosis} ${med.unidad}",
-                    medicamentoId = med.id,
-                    horaProgramada = horario
+                    dosis = "${med.dosis} ${med.unidad}"
                 )
             }
         }
@@ -94,54 +92,8 @@ object AlarmaScheduler {
             millis = System.currentTimeMillis() + segundos * 1000L,
             codigo = 999999,
             nombre = "Medicina de prueba",
-            dosis = "1 pastilla",
-            medicamentoId = 0,
-            horaProgramada = ""
+            dosis = "1 pastilla"
         )
-    }
-
-    // Vuelve a avisar dentro de X minutos
-    fun posponer(
-        context: Context,
-        nombre: String,
-        dosis: String,
-        medicamentoId: Int,
-        horaProgramada: String,
-        codigo: Int,
-        minutos: Int
-    ) {
-        val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
-        if (!puedeProgramar(alarmManager)) return
-
-        programar(
-            context = context,
-            alarmManager = alarmManager,
-            millis = System.currentTimeMillis() + minutos * 60_000L,
-            codigo = codigo,
-            nombre = nombre,
-            dosis = dosis,
-            medicamentoId = medicamentoId,
-            horaProgramada = horaProgramada
-        )
-    }
-
-    // Cancela las alarmas programadas de una medicina (se usa al editarla)
-    fun cancelarDeMedicamento(context: Context, medicamento: Medicamento) {
-        val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
-
-        for (indice in 0..9) {
-            val codigo = medicamento.id * 100 + indice
-            val pendingIntent = PendingIntent.getBroadcast(
-                context,
-                codigo,
-                Intent(context, AlarmaReceiver::class.java),
-                PendingIntent.FLAG_NO_CREATE or PendingIntent.FLAG_IMMUTABLE
-            )
-            if (pendingIntent != null) {
-                alarmManager.cancel(pendingIntent)
-                pendingIntent.cancel()
-            }
-        }
     }
 
     private fun programar(
@@ -150,16 +102,12 @@ object AlarmaScheduler {
         millis: Long,
         codigo: Int,
         nombre: String,
-        dosis: String,
-        medicamentoId: Int,
-        horaProgramada: String
+        dosis: String
     ) {
         val intent = Intent(context, AlarmaReceiver::class.java).apply {
             putExtra(AlarmaReceiver.EXTRA_NOMBRE, nombre)
             putExtra(AlarmaReceiver.EXTRA_DOSIS, dosis)
             putExtra(AlarmaReceiver.EXTRA_ID, codigo)
-            putExtra(AlarmaReceiver.EXTRA_MED_ID, medicamentoId)
-            putExtra(AlarmaReceiver.EXTRA_HORA, horaProgramada)
         }
 
         val pendingIntent = PendingIntent.getBroadcast(
