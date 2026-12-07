@@ -14,6 +14,8 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -101,7 +103,9 @@ fun PantallaContactoEmergencia(
                 onValueChange = { nombre = it },
                 label = { Text("Nombre de la persona") },
                 modifier = Modifier.fillMaxWidth(),
-                singleLine = true
+                singleLine = true,
+                textStyle = TextStyle(fontSize = 20.sp),
+                colors = coloresCampoContacto()
             )
 
             Spacer(modifier = Modifier.height(8.dp))
@@ -124,6 +128,8 @@ fun PantallaContactoEmergencia(
                         Text("Faltan ${9 - telefono.length} dígitos")
                     }
                 },
+                textStyle = TextStyle(fontSize = 20.sp),
+                colors = coloresCampoContacto(),
                 keyboardOptions = KeyboardOptions(
                     keyboardType = KeyboardType.Number
                 )
@@ -173,3 +179,17 @@ fun PantallaContactoEmergencia(
         }
     }
 }
+
+@Composable
+private fun coloresCampoContacto() = OutlinedTextFieldDefaults.colors(
+    focusedTextColor = TextoContacto,
+    unfocusedTextColor = TextoContacto,
+    focusedBorderColor = TerracotaContacto,
+    unfocusedBorderColor = Color(0xFF8A7772),
+    focusedLabelColor = TerracotaContacto,
+    unfocusedLabelColor = TextoContacto,
+    cursorColor = TerracotaContacto,
+    focusedContainerColor = Color.White,
+    unfocusedContainerColor = Color.White
+)
+

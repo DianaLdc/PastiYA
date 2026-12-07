@@ -57,6 +57,7 @@ import java.time.LocalTime
 import java.time.temporal.ChronoUnit
 import java.util.Calendar
 import java.util.Locale
+import com.example.pastiya.data.Medicamento
 import kotlin.math.ceil
 
 private val FondoAgregar = Color(0xFFFAF4F4)
@@ -124,35 +125,88 @@ private data class HorarioAgregar(
 fun PantallaAgregarMedicamento(
     onVolver: () -> Unit,
     medicamentosExistentes: List<Pair<String, String>> = emptyList(),
+    medicamentoInicial: Medicamento? = null,
     onGuardar: (
         String, String, String, String, String,
         String, Int, String, String, List<String>, String
     ) -> Unit
 ) {
     val contexto = LocalContext.current
-    val hoy = remember { LocalDate.now() }
+    // hoyReal = la fecha de hoy. "hoy" pasa a ser la fecha mínima permitida:
+    // en un medicamento nuevo es hoy, y al editar puede ser una fecha anterior.
+    val hoyReal = remember { LocalDate.now() }
+    val esEdicion = medicamentoInicial != null
+    val hoy = remember {
+        val inicioOriginal = medicamentoInicial?.fechaInicio?.let {
+            try {
+                LocalDate.parse(it, java.time.format.DateTimeFormatter.ofPattern("dd/MM/yyyy"))
+            } catch (_: Exception) {
+                null
+            }
+        }
+        if (inicioOriginal != null && inicioOriginal.isBefore(hoyReal)) inicioOriginal else hoyReal
+    }
     val density = LocalDensity.current
     val tecladoVisible = WindowInsets.ime.getBottom(density) > 0
 
-    var nombre by remember { mutableStateOf("") }
-    var presentacion by remember { mutableStateOf("Tableta") }
-    var cantidadDisponible by remember { mutableStateOf(1) }
-    var cantidadPorToma by remember { mutableStateOf(1.0) }
-    var frecuencia by remember { mutableStateOf("Una vez al día") }
-    var fechaInicio by remember { mutableStateOf(FechaAgregar()) }
-    var fechaFinal by remember { mutableStateOf(FechaAgregar()) }
-    var todosLosDias by remember { mutableStateOf(false) }
+    fun fechaDesdeTexto(texto: String?): FechaAgregar {
+        val partes = texto?.split("/") ?: return FechaAgregar()
+        if (partes.size != 3) return FechaAgregar()
+        return FechaAgregar(partes[0], partes[1], partes[2])
+    }
+
+    val diasIniciales = remember {
+        medicamentoInicial?.diasSemana
+            ?.split(",")
+            ?.map { it.trim() }
+            ?.mapNotNull { nombreDia ->
+                DiasNombreAgregar.indexOfFirst { it.equals(nombreDia, ignoreCase = true) }
+                    .takeIf { it >= 0 }
+            } ?: emptyList()
+    }
+
+    val horariosIniciales = remember {
+        val lista = medicamentoInicial?.horario
+            ?.split(",")
+            ?.map { it.trim() }
+            ?.filter { it.isNotBlank() }
+            ?.map { texto ->
+                val partes = texto.split(" ")
+                val horaMinuto = partes.getOrNull(0)?.split(":") ?: emptyList()
+                HorarioAgregar(
+                    hora = (horaMinuto.getOrNull(0)?.toIntOrNull() ?: 0).toString(),
+                    minuto = horaMinuto.getOrNull(1) ?: "00",
+                    periodo = partes.getOrNull(1)?.uppercase() ?: "AM"
+                )
+            } ?: emptyList()
+        (lista + List(3) { HorarioAgregar() }).take(3)
+    }
+
+    var nombre by remember { mutableStateOf(medicamentoInicial?.nombre ?: "") }
+    var presentacion by remember { mutableStateOf(medicamentoInicial?.presentacion ?: "Tableta") }
+    var cantidadDisponible by remember { mutableStateOf(medicamentoInicial?.cantidadDisponible ?: 1) }
+    var cantidadPorToma by remember {
+        mutableStateOf(medicamentoInicial?.dosis?.toDoubleOrNull() ?: 1.0)
+    }
+    var frecuencia by remember { mutableStateOf(medicamentoInicial?.frecuencia ?: "Una vez al día") }
+    var fechaInicio by remember { mutableStateOf(fechaDesdeTexto(medicamentoInicial?.fechaInicio)) }
+    var fechaFinal by remember { mutableStateOf(fechaDesdeTexto(medicamentoInicial?.fechaFinal)) }
+    var todosLosDias by remember { mutableStateOf(diasIniciales.size == 7) }
     var mostrarMenuPresentacion by remember { mutableStateOf(false) }
     var mostrarMenuFrecuencia by remember { mutableStateOf(false) }
     var intentoGuardar by remember { mutableStateOf(false) }
     var guardando by remember { mutableStateOf(false) }
     var sumarDeDiez by remember { mutableStateOf(false) }
 
-    var estiloAviso by remember { mutableStateOf("ALARMA") }
+    var estiloAviso by remember {
+        mutableStateOf(medicamentoInicial?.estiloAviso ?: "ALARMA")
+    }
 
-    val diasSeleccionados = remember { mutableStateListOf<Int>() }
+    val diasSeleccionados = remember {
+        mutableStateListOf<Int>().apply { addAll(diasIniciales) }
+    }
     val horarios = remember {
-        mutableStateListOf(HorarioAgregar(), HorarioAgregar(), HorarioAgregar())
+        mutableStateListOf<HorarioAgregar>().apply { addAll(horariosIniciales) }
     }
 
     val presentaciones = listOf(
@@ -233,8 +287,8 @@ fun PantallaAgregarMedicamento(
     }
 
     fun horarioPasadoHoy(horario: HorarioAgregar): Boolean {
-        if (fechaInicio.convertir() != hoy) return false
-        if ((hoy.dayOfWeek.value - 1) !in diasDeToma()) return false
+        if (fechaInicio.convertir() != hoyReal) return false
+        if ((hoyReal.dayOfWeek.value - 1) !in diasDeToma()) return false
         if (!horarioValido(horario)) return false
 
         val ahora = LocalTime.now()
@@ -391,7 +445,10 @@ fun PantallaAgregarMedicamento(
                             disabledContentColor = TextoSuaveAgregar
                         )
                     ) {
-                        Text("Guardar medicamento", fontWeight = FontWeight.SemiBold)
+                        Text(
+                            if (esEdicion) "Guardar cambios" else "Guardar medicamento",
+                            fontWeight = FontWeight.SemiBold
+                        )
                     }
 
                     Spacer(Modifier.height(8.dp))
@@ -420,7 +477,7 @@ fun PantallaAgregarMedicamento(
                 .padding(horizontal = 18.dp, vertical = 16.dp)
         ) {
             Text(
-                "Nuevo medicamento",
+                if (esEdicion) "Editar medicamento" else "Nuevo medicamento",
                 color = TextoAgregar,
                 fontSize = 27.sp,
                 fontWeight = FontWeight.Bold
@@ -1074,15 +1131,15 @@ private fun FilaFechaAgregar(
             fontWeight = FontWeight.Bold
         )
 
-        CampoFechaAgregar(fecha.dia, "DD", 38.dp, 2) {
+        CampoFechaAgregar(fecha.dia, "DD", 42.dp, 2) {
             alCambiar(fecha.copy(dia = it))
         }
         Text("/", color = TerracotaAgregar)
-        CampoFechaAgregar(fecha.mes, "MM", 38.dp, 2) {
+        CampoFechaAgregar(fecha.mes, "MM", 42.dp, 2) {
             alCambiar(fecha.copy(mes = it))
         }
         Text("/", color = TerracotaAgregar)
-        CampoFechaAgregar(fecha.anio, "AAAA", 52.dp, 4) {
+        CampoFechaAgregar(fecha.anio, "AAAA", 58.dp, 4) {
             alCambiar(fecha.copy(anio = it))
         }
 
@@ -1165,7 +1222,7 @@ private fun CampoFechaAgregar(
         decorationBox = { contenido ->
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 if (valor.isEmpty()) {
-                    Text(pista, color = TextoSuaveAgregar, fontSize = 9.sp)
+                    Text(pista, color = TextoSuaveAgregar, fontSize = 13.sp)
                 }
                 contenido()
             }
@@ -1209,7 +1266,7 @@ private fun CampoNumeroAgregar(
         decorationBox = { contenido ->
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 if (valor.isEmpty()) {
-                    Text(pista, color = TextoSuaveAgregar, fontSize = 9.sp)
+                    Text(pista, color = TextoSuaveAgregar, fontSize = 13.sp)
                 }
                 contenido()
             }
