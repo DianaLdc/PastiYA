@@ -10,7 +10,9 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -27,13 +29,13 @@ private val FondoPasti = Color(0xFFFAF4F4)
 private val TerracotaPastiPantalla = Color(0xFFB85F4B)
 private val TextoPastiPantalla = Color(0xFF453A38)
 private val TextoSecundarioPastiPantalla = Color(0xFF746663)
+private val IndicadorPastiPantalla = Color(0xFFF5E4E0)
 
 @Composable
 fun PantallaPasti(
     onIrAHoy: () -> Unit,
     onIrAMedicinas: () -> Unit,
-    onIrAHistorial: () -> Unit,
-    onReiniciar: () -> Unit = {}
+    onIrAHistorial: () -> Unit
 ) {
     Column(
         modifier = Modifier
@@ -81,22 +83,6 @@ fun PantallaPasti(
                 color = TextoSecundarioPastiPantalla,
                 textAlign = TextAlign.Center
             )
-
-            Spacer(modifier = Modifier.height(20.dp))
-
-            // SOLO PARA PRUEBAS: se quita antes de la entrega final.
-            OutlinedButton(
-                onClick = onReiniciar,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(56.dp)
-            ) {
-                Text(
-                    text = "Volver al inicio (pruebas)",
-                    fontSize = 17.sp,
-                    color = TerracotaPastiPantalla
-                )
-            }
         }
         BarraInferior(
             seleccionada = "Pasti",
