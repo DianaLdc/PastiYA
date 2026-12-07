@@ -1,5 +1,6 @@
 package com.example.pastiya.data
 
+import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.PrimaryKey
 
@@ -27,5 +28,9 @@ data class Medicamento(
     val horario: String,
 
     // Nombres separados por coma: "Lunes,Miércoles,Viernes"
-    val diasSemana: String
+    val diasSemana: String,
+
+    // Cómo avisa la app: "ALARMA", "VOZ" o "VIBRACION"
+    @ColumnInfo(defaultValue = "ALARMA")
+    val estiloAviso: String = "ALARMA"
 )

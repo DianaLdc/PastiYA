@@ -43,7 +43,10 @@ import androidx.compose.ui.unit.sp
 import com.example.pastiya.data.Medicamento
 import com.example.pastiya.data.MedicamentoDao
 import kotlinx.coroutines.launch
-
+import androidx.compose.ui.platform.LocalContext
+import com.example.pastiya.alarma.AlarmaScheduler
+import java.time.LocalDate
+import java.time.format.DateTimeFormatter
 private val FondoMedicinas = Color(0xFFFAF4F4)
 private val TerracotaMedicinas = Color(0xFFB85F4B)
 private val TextoMedicinas = Color(0xFF453A38)
@@ -65,6 +68,13 @@ fun PantallaMedicinas(
     }
 
     val scope = rememberCoroutineScope()
+
+    val context = LocalContext.current
+
+    var medicamentoEditando by remember {
+        mutableStateOf<Medicamento?>(null)
+    }
+
     val medicamentos by dao.listar().collectAsState(initial = emptyList())
 
     when {
@@ -86,7 +96,8 @@ fun PantallaMedicinas(
                         cantidad,
                         frecuencia,
                         horario,
-                        diasSemana ->
+                        diasSemana,
+                        estiloAviso ->
 
                     val medicamento = Medicamento(
                         nombre = nombre,
@@ -98,7 +109,8 @@ fun PantallaMedicinas(
                         cantidadDisponible = cantidad,
                         frecuencia = frecuencia,
                         horario = horario,
-                        diasSemana = diasSemana.joinToString(",")
+                        diasSemana = diasSemana.joinToString(","),
+                        estiloAviso = estiloAviso
                     )
 
                     scope.launch {
@@ -109,11 +121,73 @@ fun PantallaMedicinas(
             )
         }
 
+        medicamentoEditando != null -> {
+            val original = medicamentoEditando!!
+
+            PantallaAgregarMedicamento(
+                onVolver = {
+                    medicamentoEditando = null
+                },
+                // Se excluye la propia medicina para que no la marque como duplicada
+                medicamentosExistentes = medicamentos
+                    .filter { it.id != original.id }
+                    .map { it.nombre to it.horario },
+                medicamentoInicial = original,
+                onGuardar = {
+                        nombre,
+                        presentacion,
+                        dosis,
+                        unidad,
+                        fechaInicio,
+                        fechaFinal,
+                        cantidad,
+                        frecuencia,
+                        horario,
+                        diasSemana,          // <- coma que faltaba
+                        estiloAviso ->
+
+                    val actualizado = original.copy(
+                        nombre = nombre,
+                        presentacion = presentacion,
+                        dosis = dosis,
+                        unidad = unidad,
+                        fechaInicio = fechaInicio,
+                        fechaFinal = fechaFinal,
+                        cantidadDisponible = cantidad,
+                        frecuencia = frecuencia,
+                        horario = horario,
+                        diasSemana = diasSemana.joinToString(","),   // <- coma nueva
+                        estiloAviso = estiloAviso                    // <- línea nueva
+                    )
+
+                    scope.launch {
+                        // 1. Cancela las alarmas con los datos viejos
+                        AlarmaScheduler.cancelarDeMedicamento(context, original)
+
+                        // 2. Guarda los cambios
+                        dao.actualizar(actualizado)
+
+                        // 3. Borra las tomas pendientes viejas de hoy en adelante
+                        dao.eliminarRegistrosPendientesDesde(
+                            original.id,
+                            LocalDate.now().format(DateTimeFormatter.ISO_LOCAL_DATE)
+                        )
+
+                        // 4. Vuelve al detalle, ya con los datos nuevos
+                        medicamentoEditando = null
+                        medicamentoSeleccionado = actualizado
+                    }
+                }
+            )
+        }
         medicamentoSeleccionado != null -> {
             PantallaDetalleMedicamento(
                 medicamento = medicamentoSeleccionado!!,
                 onVolver = {
                     medicamentoSeleccionado = null
+                },
+                onEditar = {
+                    medicamentoEditando = medicamentoSeleccionado
                 }
             )
         }
@@ -363,7 +437,8 @@ private fun TarjetaMedicamento(
 @Composable
 private fun PantallaDetalleMedicamento(
     medicamento: Medicamento,
-    onVolver: () -> Unit
+    onVolver: () -> Unit,
+    onEditar: () -> Unit
 ) {
     Scaffold(
         containerColor = FondoMedicinas
@@ -476,6 +551,25 @@ private fun PantallaDetalleMedicamento(
             }
 
             Spacer(modifier = Modifier.height(24.dp))
+            Button(
+                onClick = onEditar,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(56.dp),
+                shape = RoundedCornerShape(16.dp),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = IndicadorMedicinas,
+                    contentColor = TerracotaMedicinas
+                )
+            ) {
+                Text(
+                    text = "Editar medicina",
+                    fontSize = 17.sp,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+
+            Spacer(modifier = Modifier.height(12.dp))
 
             Button(
                 onClick = onVolver,

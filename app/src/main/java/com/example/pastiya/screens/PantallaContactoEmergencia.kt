@@ -14,6 +14,8 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -101,19 +103,35 @@ fun PantallaContactoEmergencia(
                 onValueChange = { nombre = it },
                 label = { Text("Nombre de la persona") },
                 modifier = Modifier.fillMaxWidth(),
-                singleLine = true
+                singleLine = true,
+                textStyle = TextStyle(fontSize = 20.sp),
+                colors = coloresCampoContacto()
             )
 
             Spacer(modifier = Modifier.height(8.dp))
 
             OutlinedTextField(
                 value = telefono,
-                onValueChange = { telefono = it },
-                label = { Text("Teléfono") },
+                onValueChange = { nuevo ->
+                    // Solo números y máximo 9 dígitos (celular de Perú)
+                    telefono = nuevo.filter { it.isDigit() }.take(9)
+                },
+                label = { Text("Celular (9 dígitos)") },
                 modifier = Modifier.fillMaxWidth(),
                 singleLine = true,
+                isError = telefono.isNotEmpty() &&
+                        (!telefono.startsWith("9") || telefono.length < 9),
+                supportingText = {
+                    if (telefono.isNotEmpty() && !telefono.startsWith("9")) {
+                        Text("Debe empezar con 9")
+                    } else if (telefono.isNotEmpty() && telefono.length < 9) {
+                        Text("Faltan ${9 - telefono.length} dígitos")
+                    }
+                },
+                textStyle = TextStyle(fontSize = 20.sp),
+                colors = coloresCampoContacto(),
                 keyboardOptions = KeyboardOptions(
-                    keyboardType = KeyboardType.Phone
+                    keyboardType = KeyboardType.Number
                 )
             )
 
@@ -131,7 +149,9 @@ fun PantallaContactoEmergencia(
 
         Button(
             onClick = { onGuardar(nombre.trim(), telefono.trim()) },
-            enabled = nombre.isNotBlank() && telefono.isNotBlank(),
+            enabled = nombre.isNotBlank() &&
+                    telefono.length == 9 &&
+                    telefono.startsWith("9"),
             modifier = Modifier
                 .fillMaxWidth()
                 .height(64.dp),
@@ -159,3 +179,17 @@ fun PantallaContactoEmergencia(
         }
     }
 }
+
+@Composable
+private fun coloresCampoContacto() = OutlinedTextFieldDefaults.colors(
+    focusedTextColor = TextoContacto,
+    unfocusedTextColor = TextoContacto,
+    focusedBorderColor = TerracotaContacto,
+    unfocusedBorderColor = Color(0xFF8A7772),
+    focusedLabelColor = TerracotaContacto,
+    unfocusedLabelColor = TextoContacto,
+    cursorColor = TerracotaContacto,
+    focusedContainerColor = Color.White,
+    unfocusedContainerColor = Color.White
+)
+
