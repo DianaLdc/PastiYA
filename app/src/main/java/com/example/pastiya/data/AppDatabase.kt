@@ -12,7 +12,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         Medicamento::class,
         RegistroToma::class
     ],
-    version = 4,
+    version = 3,
     exportSchema = false
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -46,17 +46,6 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
-        // Migración de la versión 3 a la versión 4.
-        // Agrega el estilo de aviso; los medicamentos existentes quedan con ALARMA.
-        private val MIGRATION_3_4 = object : Migration(3, 4) {
-
-            override fun migrate(db: SupportSQLiteDatabase) {
-                db.execSQL(
-                    "ALTER TABLE `medicamentos` ADD COLUMN `estiloAviso` TEXT NOT NULL DEFAULT 'ALARMA'"
-                )
-            }
-        }
-
         fun obtener(context: Context): AppDatabase =
             instancia ?: synchronized(this) {
 
@@ -65,7 +54,7 @@ abstract class AppDatabase : RoomDatabase() {
                     AppDatabase::class.java,
                     "pastiya.db"
                 )
-                    .addMigrations(MIGRATION_2_3, MIGRATION_3_4)
+                    .addMigrations(MIGRATION_2_3)
                     .fallbackToDestructiveMigration()
                     .build()
                     .also { instancia = it }
