@@ -76,6 +76,7 @@ object AlarmaScheduler {
                     codigo = med.id * 100 + indice,
                     nombre = med.nombre,
                     dosis = "${med.dosis} ${med.unidad}",
+                    estilo = med.estiloAviso,
                     medicamentoId = med.id,
                     horaProgramada = horario
                 )
@@ -95,6 +96,7 @@ object AlarmaScheduler {
             codigo = 999999,
             nombre = "Medicina de prueba",
             dosis = "1 pastilla",
+            estilo = "VOZ",
             medicamentoId = 0,
             horaProgramada = ""
         )
@@ -108,7 +110,8 @@ object AlarmaScheduler {
         medicamentoId: Int,
         horaProgramada: String,
         codigo: Int,
-        minutos: Int
+        minutos: Int,
+        estilo: String = "ALARMA"
     ) {
         val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
         if (!puedeProgramar(alarmManager)) return
@@ -121,7 +124,8 @@ object AlarmaScheduler {
             nombre = nombre,
             dosis = dosis,
             medicamentoId = medicamentoId,
-            horaProgramada = horaProgramada
+            horaProgramada = horaProgramada,
+            estilo = estilo
         )
     }
 
@@ -152,12 +156,14 @@ object AlarmaScheduler {
         nombre: String,
         dosis: String,
         medicamentoId: Int,
-        horaProgramada: String
+        horaProgramada: String,
+        estilo: String = "ALARMA"
     ) {
         val intent = Intent(context, AlarmaReceiver::class.java).apply {
             putExtra(AlarmaReceiver.EXTRA_NOMBRE, nombre)
             putExtra(AlarmaReceiver.EXTRA_DOSIS, dosis)
             putExtra(AlarmaReceiver.EXTRA_ID, codigo)
+            putExtra(AlarmaReceiver.EXTRA_ESTILO, estilo)
             putExtra(AlarmaReceiver.EXTRA_MED_ID, medicamentoId)
             putExtra(AlarmaReceiver.EXTRA_HORA, horaProgramada)
         }

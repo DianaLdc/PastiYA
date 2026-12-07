@@ -128,7 +128,7 @@ fun PantallaAgregarMedicamento(
     medicamentoInicial: Medicamento? = null,
     onGuardar: (
         String, String, String, String, String,
-        String, Int, String, String, List<String>
+        String, Int, String, String, List<String>, String
     ) -> Unit
 ) {
     val contexto = LocalContext.current
@@ -197,6 +197,10 @@ fun PantallaAgregarMedicamento(
     var intentoGuardar by remember { mutableStateOf(false) }
     var guardando by remember { mutableStateOf(false) }
     var sumarDeDiez by remember { mutableStateOf(false) }
+
+    var estiloAviso by remember {
+        mutableStateOf(medicamentoInicial?.estiloAviso ?: "ALARMA")
+    }
 
     val diasSeleccionados = remember {
         mutableStateListOf<Int>().apply { addAll(diasIniciales) }
@@ -414,7 +418,8 @@ fun PantallaAgregarMedicamento(
             cantidadDisponible,
             frecuencia,
             horarios.take(numeroHorarios).joinToString(", ") { textoHorario(it) },
-            dias
+            dias,
+            estiloAviso
         )
     }
 
@@ -567,6 +572,31 @@ fun PantallaAgregarMedicamento(
                         if (cantidadPorToma > 0.5) cantidadPorToma -= 0.5
                     },
                     alSumar = { if (cantidadPorToma < MaxPorToma) cantidadPorToma += 0.5 }
+                )
+            }
+
+            Spacer(Modifier.height(16.dp))
+
+            SeccionAgregar("¿Cómo quieres que te avise?") {
+                OpcionEstiloAviso(
+                    titulo = "Voz de Pasti",
+                    detalle = "Pasti dice el nombre de tu medicina",
+                    seleccionada = estiloAviso == "VOZ",
+                    alElegir = { estiloAviso = "VOZ" }
+                )
+                Spacer(Modifier.height(10.dp))
+                OpcionEstiloAviso(
+                    titulo = "Alarma",
+                    detalle = "Suena como una alarma",
+                    seleccionada = estiloAviso == "ALARMA",
+                    alElegir = { estiloAviso = "ALARMA" }
+                )
+                Spacer(Modifier.height(10.dp))
+                OpcionEstiloAviso(
+                    titulo = "Solo vibración",
+                    detalle = "Vibra, sin sonido",
+                    seleccionada = estiloAviso == "VIBRACION",
+                    alElegir = { estiloAviso = "VIBRACION" }
                 )
             }
 
@@ -1268,3 +1298,37 @@ private fun coloresCampoAgregar() =
 
 private fun Double.mostrarCantidad(): String =
     if (this % 1.0 == 0.0) toInt().toString() else toString()
+
+@Composable
+private fun OpcionEstiloAviso(
+    titulo: String,
+    detalle: String,
+    seleccionada: Boolean,
+    alElegir: () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(
+                if (seleccionada) TerracotaClaroAgregar else CremaAgregar,
+                RoundedCornerShape(16.dp)
+            )
+            .border(
+                width = if (seleccionada) 2.dp else 1.dp,
+                color = if (seleccionada) TerracotaAgregar else BordeAgregar,
+                shape = RoundedCornerShape(16.dp)
+            )
+            .clickable { alElegir() }
+            .padding(horizontal = 16.dp, vertical = 14.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(titulo, color = TextoAgregar, fontSize = 19.sp, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.height(2.dp))
+            Text(detalle, color = TextoSuaveAgregar, fontSize = 15.sp)
+        }
+        if (seleccionada) {
+            Text("✓", color = TerracotaAgregar, fontSize = 24.sp, fontWeight = FontWeight.Bold)
+        }
+    }
+}

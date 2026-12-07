@@ -112,14 +112,26 @@ fun PantallaContactoEmergencia(
 
             OutlinedTextField(
                 value = telefono,
-                onValueChange = { telefono = it },
-                label = { Text("Teléfono") },
+                onValueChange = { nuevo ->
+                    // Solo números y máximo 9 dígitos (celular de Perú)
+                    telefono = nuevo.filter { it.isDigit() }.take(9)
+                },
+                label = { Text("Celular (9 dígitos)") },
                 modifier = Modifier.fillMaxWidth(),
                 singleLine = true,
+                isError = telefono.isNotEmpty() &&
+                        (!telefono.startsWith("9") || telefono.length < 9),
+                supportingText = {
+                    if (telefono.isNotEmpty() && !telefono.startsWith("9")) {
+                        Text("Debe empezar con 9")
+                    } else if (telefono.isNotEmpty() && telefono.length < 9) {
+                        Text("Faltan ${9 - telefono.length} dígitos")
+                    }
+                },
                 textStyle = TextStyle(fontSize = 20.sp),
                 colors = coloresCampoContacto(),
                 keyboardOptions = KeyboardOptions(
-                    keyboardType = KeyboardType.Phone
+                    keyboardType = KeyboardType.Number
                 )
             )
 
@@ -137,7 +149,9 @@ fun PantallaContactoEmergencia(
 
         Button(
             onClick = { onGuardar(nombre.trim(), telefono.trim()) },
-            enabled = nombre.isNotBlank() && telefono.isNotBlank(),
+            enabled = nombre.isNotBlank() &&
+                    telefono.length == 9 &&
+                    telefono.startsWith("9"),
             modifier = Modifier
                 .fillMaxWidth()
                 .height(64.dp),
