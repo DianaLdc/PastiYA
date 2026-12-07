@@ -143,7 +143,8 @@ fun PantallaMedicinas(
                         cantidad,
                         frecuencia,
                         horario,
-                        diasSemana ->
+                        diasSemana,          // <- coma que faltaba
+                        estiloAviso ->
 
                     val actualizado = original.copy(
                         nombre = nombre,
@@ -155,7 +156,8 @@ fun PantallaMedicinas(
                         cantidadDisponible = cantidad,
                         frecuencia = frecuencia,
                         horario = horario,
-                        diasSemana = diasSemana.joinToString(",")
+                        diasSemana = diasSemana.joinToString(","),   // <- coma nueva
+                        estiloAviso = estiloAviso                    // <- línea nueva
                     )
 
                     scope.launch {
