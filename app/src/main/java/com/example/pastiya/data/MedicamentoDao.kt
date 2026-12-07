@@ -6,7 +6,6 @@ import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import kotlinx.coroutines.flow.Flow
 import androidx.room.Transaction
-import androidx.room.Update
 
 @Dao
 interface MedicamentoDao {
@@ -24,21 +23,6 @@ interface MedicamentoDao {
 
     @Query("DELETE FROM medicamentos")
     suspend fun eliminarTodos()
-
-    @Update
-    suspend fun actualizar(medicamento: Medicamento)
-
-    // Al editar una medicina: borra las tomas de hoy en adelante que no se tomaron
-    @Query("""
-        DELETE FROM registros_tomas
-        WHERE medicamentoId = :medicamentoId
-        AND fecha >= :desdeFecha
-        AND estado != 'TOMADA'
-    """)
-    suspend fun eliminarRegistrosPendientesDesde(
-        medicamentoId: Int,
-        desdeFecha: String
-    )
 
 
     // OPERACIONES DE REGISTROS DE TOMAS
