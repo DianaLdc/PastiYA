@@ -43,6 +43,7 @@ import androidx.compose.ui.unit.sp
 import com.example.pastiya.data.Medicamento
 import com.example.pastiya.data.MedicamentoDao
 import kotlinx.coroutines.launch
+import androidx.activity.compose.BackHandler
 import androidx.compose.ui.platform.LocalContext
 import com.example.pastiya.alarma.AlarmaScheduler
 import java.time.LocalDate
@@ -76,6 +77,19 @@ fun PantallaMedicinas(
     }
 
     val medicamentos by dao.listar().collectAsState(initial = emptyList())
+
+    // Botón atrás: cierra primero lo más interno (formulario, edición o detalle)
+    BackHandler(
+        enabled = mostrarFormulario ||
+                medicamentoEditando != null ||
+                medicamentoSeleccionado != null
+    ) {
+        when {
+            mostrarFormulario -> mostrarFormulario = false
+            medicamentoEditando != null -> medicamentoEditando = null
+            else -> medicamentoSeleccionado = null
+        }
+    }
 
     when {
         mostrarFormulario -> {

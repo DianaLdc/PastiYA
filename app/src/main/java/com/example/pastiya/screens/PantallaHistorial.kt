@@ -576,7 +576,13 @@ fun PantallaHistorial(
                                                 }
 
                                             val colorDia =
-                                                obtenerColorDia(registrosDia)
+                                                if (registrosDia.isEmpty() &&
+                                                    diaProgramado(medicamentoSeleccionado, fecha, hoy)
+                                                ) {
+                                                    AzulPendiente
+                                                } else {
+                                                    obtenerColorDia(registrosDia)
+                                                }
 
                                             val seleccionado =
                                                 diaSeleccionado == fecha
@@ -609,9 +615,7 @@ fun PantallaHistorial(
 
                                                 Text(
                                                     text = numeroDia.toString(),
-                                                    color = if (
-                                                        registrosDia.isEmpty()
-                                                    ) {
+                                                    color = if (colorDia == GrisCalendario) {
                                                         Color.DarkGray
                                                     } else {
                                                         Color.White
@@ -1424,4 +1428,27 @@ private fun convertirFechaRegistro(
     } catch (e: Exception) {
         null
     }
+}
+
+// ¿Este día futuro tiene tomas programadas para el medicamento?
+private fun diaProgramado(
+    medicamento: Medicamento?,
+    fecha: LocalDate,
+    hoy: LocalDate
+): Boolean {
+    if (medicamento == null || fecha.isBefore(hoy)) return false
+
+    val inicio = convertirFechaMedicamento(medicamento.fechaInicio) ?: return false
+    val fin = convertirFechaMedicamento(medicamento.fechaFinal) ?: return false
+    if (fecha.isBefore(inicio) || fecha.isAfter(fin)) return false
+
+    val nombres = listOf(
+        "lunes", "martes", "miércoles", "jueves",
+        "viernes", "sábado", "domingo"
+    )
+    val diasMedicamento = medicamento.diasSemana
+        .split(",")
+        .map { it.trim().lowercase() }
+
+    return nombres[fecha.dayOfWeek.value - 1] in diasMedicamento
 }

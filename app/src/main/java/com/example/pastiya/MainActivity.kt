@@ -60,6 +60,7 @@ import android.os.Build
 import android.provider.Settings
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.LaunchedEffect
+import androidx.activity.compose.BackHandler
 import androidx.core.content.ContextCompat
 import com.example.pastiya.alarma.AlarmaScheduler
 
@@ -201,6 +202,16 @@ class MainActivity : ComponentActivity() {
                             )
                             .apply()
 
+                        navegarA("hoy")
+                    }
+
+                    // Botón atrás: desde Medicinas, Historial o Pasti vuelve a Hoy.
+                    // Desde Hoy cierra la app, como siempre.
+                    BackHandler(
+                        enabled = pantalla == "medicamentos" ||
+                                pantalla == "historial" ||
+                                pantalla == "pasti"
+                    ) {
                         navegarA("hoy")
                     }
 
