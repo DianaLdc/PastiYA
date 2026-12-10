@@ -1,11 +1,17 @@
 package com.example.pastiya.alarma
 
+import android.Manifest
 import android.app.KeyguardManager
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
+import android.speech.RecognitionListener
+import android.speech.RecognizerIntent
+import android.speech.SpeechRecognizer
 import android.speech.tts.TextToSpeech
+import android.speech.tts.UtteranceProgressListener
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.Image
@@ -19,6 +25,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.OutlinedButton
@@ -36,6 +44,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.content.ContextCompat
 import com.example.pastiya.R
 import com.example.pastiya.ui.theme.PastiYATheme
 import kotlinx.coroutines.delay
@@ -49,6 +58,90 @@ class AlarmaActivity : ComponentActivity(), TextToSpeech.OnInitListener {
 
     private var tts: TextToSpeech? = null
     private var ttsListo by mutableStateOf(false)
+
+    // Reconocimiento de voz ("ya la tomé")
+    private var reconocedor: SpeechRecognizer? = null
+    private var escuchando by mutableStateOf(false)
+    private var mensajeVoz by mutableStateOf("")
+
+    // Qué hacer cuando el usuario dice "ya la tomé"
+    private var alConfirmarVoz: (() -> Unit)? = null
+
+    // Pasti escucha una frase. Si el usuario dice que ya la tomó, llama a alConfirmar
+    private fun escuchar(automatico: Boolean = false, alConfirmar: () -> Unit) {
+        val permiso = ContextCompat.checkSelfPermission(
+            this, Manifest.permission.RECORD_AUDIO
+        )
+        if (permiso != PackageManager.PERMISSION_GRANTED) {
+            mensajeVoz = "Falta el permiso del micrófono. Toca el botón."
+            return
+        }
+        if (!SpeechRecognizer.isRecognitionAvailable(this)) {
+            mensajeVoz = "Tu celular no tiene reconocimiento de voz. Toca el botón."
+            return
+        }
+
+        tts?.stop()
+        reconocedor?.destroy()
+        reconocedor = SpeechRecognizer.createSpeechRecognizer(this).also { sr ->
+            sr.setRecognitionListener(object : RecognitionListener {
+                override fun onReadyForSpeech(params: Bundle?) {
+                    escuchando = true
+                    mensajeVoz = "Te escucho... di: ya la tomé"
+                }
+
+                override fun onResults(results: Bundle?) {
+                    escuchando = false
+                    val frases = results
+                        ?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
+                        ?: arrayListOf()
+                    val dijo = frases.firstOrNull()?.lowercase(Locale.ROOT) ?: ""
+
+                    val dijoNo = Regex("\\bno\\b").containsMatchIn(dijo)
+                    val confirmo = !dijoNo &&
+                            (dijo.contains("tom") || dijo.contains("listo"))
+
+                    if (confirmo) {
+                        alConfirmar()
+                    } else {
+                        mensajeVoz = if (dijo.isBlank()) {
+                            "No te escuché. Intenta de nuevo o toca el botón."
+                        } else {
+                            "Escuché: \"$dijo\". Intenta de nuevo o toca el botón."
+                        }
+                    }
+                }
+
+                override fun onError(error: Int) {
+                    escuchando = false
+                    // En modo automático no molestamos con mensajes: Pasti vuelve a avisar
+                    mensajeVoz = if (automatico) {
+                        ""
+                    } else {
+                        "No te escuché. Intenta de nuevo o toca el botón."
+                    }
+                }
+
+                override fun onBeginningOfSpeech() {}
+                override fun onRmsChanged(rmsdB: Float) {}
+                override fun onBufferReceived(buffer: ByteArray?) {}
+                override fun onEndOfSpeech() {}
+                override fun onPartialResults(partialResults: Bundle?) {}
+                override fun onEvent(eventType: Int, params: Bundle?) {}
+            })
+
+            sr.startListening(
+                Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+                    putExtra(
+                        RecognizerIntent.EXTRA_LANGUAGE_MODEL,
+                        RecognizerIntent.LANGUAGE_MODEL_FREE_FORM
+                    )
+                    putExtra(RecognizerIntent.EXTRA_LANGUAGE, "es-PE")
+                    putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 3)
+                }
+            )
+        }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -83,6 +176,8 @@ class AlarmaActivity : ComponentActivity(), TextToSpeech.OnInitListener {
             finish()
         }
 
+        alConfirmarVoz = { enviarAccion(AccionReceiver.ACCION_TOMADA) }
+
         setContent {
             PastiYATheme {
                 // Con el celular bloqueado, no se muestra el nombre del medicamento
@@ -98,7 +193,9 @@ class AlarmaActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                 LaunchedEffect(ttsListo, mostrarNombre) {
                     if (ttsListo) {
                         repeat(6) {
-                            tts?.speak(textoVoz, TextToSpeech.QUEUE_FLUSH, null, "pasti_aviso")
+                            if (!escuchando) {
+                                tts?.speak(textoVoz, TextToSpeech.QUEUE_FLUSH, null, "pasti_aviso")
+                            }
                             delay(10_000)
                         }
                         // Si nadie respondió, cuenta como una pospuesta automática
@@ -112,6 +209,7 @@ class AlarmaActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                     modifier = Modifier
                         .fillMaxSize()
                         .background(FondoAlarma)
+                        .verticalScroll(rememberScrollState())
                         .padding(horizontal = 24.dp, vertical = 32.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.Center
@@ -201,6 +299,33 @@ class AlarmaActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                         Text("Ya la tomé", fontSize = 24.sp, fontWeight = FontWeight.Bold)
                     }
 
+                    Spacer(modifier = Modifier.height(12.dp))
+
+                    OutlinedButton(
+                        onClick = {
+                            escuchar { enviarAccion(AccionReceiver.ACCION_TOMADA) }
+                        },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(64.dp)
+                    ) {
+                        Text(
+                            text = if (escuchando) "Escuchando..." else "Decir: ya la tomé",
+                            fontSize = 20.sp,
+                            color = TextoAlarma
+                        )
+                    }
+
+                    if (mensajeVoz.isNotBlank()) {
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Text(
+                            text = mensajeVoz,
+                            fontSize = 16.sp,
+                            color = TextoAlarma,
+                            textAlign = TextAlign.Center
+                        )
+                    }
+
                     Spacer(modifier = Modifier.height(16.dp))
 
                     if (pospuestas < AlarmaReceiver.MAX_POSPUESTAS) {
@@ -255,11 +380,33 @@ class AlarmaActivity : ComponentActivity(), TextToSpeech.OnInitListener {
             ) {
                 tts?.setLanguage(Locale.forLanguageTag("es"))
             }
+            // Cuando Pasti termina de hablar, escucha la respuesta del usuario
+            tts?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
+                override fun onStart(utteranceId: String?) {}
+
+                override fun onError(utteranceId: String?) {}
+
+                override fun onDone(utteranceId: String?) {
+                    if (utteranceId != "pasti_aviso") return
+                    val activada = getSharedPreferences("pastiya", MODE_PRIVATE)
+                        .getBoolean("escuchar_respuesta", true)
+                    if (!activada) return
+
+                    runOnUiThread {
+                        if (!isFinishing && !isDestroyed) {
+                            alConfirmarVoz?.let { confirmar ->
+                                escuchar(automatico = true, alConfirmar = confirmar)
+                            }
+                        }
+                    }
+                }
+            })
             ttsListo = true
         }
     }
 
     override fun onDestroy() {
+        reconocedor?.destroy()
         tts?.stop()
         tts?.shutdown()
         super.onDestroy()
