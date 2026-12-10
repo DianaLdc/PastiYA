@@ -12,6 +12,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -37,6 +38,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.pastiya.R
 import com.example.pastiya.ui.theme.PastiYATheme
+import kotlinx.coroutines.delay
 import java.util.Locale
 
 private val FondoAlarma = Color(0xFFFAF4F4)
@@ -56,12 +58,15 @@ class AlarmaActivity : ComponentActivity(), TextToSpeech.OnInitListener {
         val codigo = intent.getIntExtra(AlarmaReceiver.EXTRA_ID, 0)
         val medId = intent.getIntExtra(AlarmaReceiver.EXTRA_MED_ID, 0)
         val hora = intent.getStringExtra(AlarmaReceiver.EXTRA_HORA) ?: ""
+        val minutos = intent.getIntExtra(AlarmaReceiver.EXTRA_MINUTOS, 10)
+        val estilo = intent.getStringExtra(AlarmaReceiver.EXTRA_ESTILO) ?: "ALARMA"
+        val pospuestas = intent.getIntExtra(AlarmaReceiver.EXTRA_POSPUESTAS, 0)
 
         val keyguard = getSystemService(Context.KEYGUARD_SERVICE) as KeyguardManager
         tts = TextToSpeech(this, this)
 
         // Reutiliza la lógica de AccionReceiver (marcar tomada o posponer)
-        fun enviarAccion(accion: String) {
+        fun enviarAccion(accion: String, minutosElegidos: Int = minutos) {
             sendBroadcast(
                 Intent(this, AccionReceiver::class.java).apply {
                     action = accion
@@ -70,6 +75,9 @@ class AlarmaActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                     putExtra(AlarmaReceiver.EXTRA_ID, codigo)
                     putExtra(AlarmaReceiver.EXTRA_MED_ID, medId)
                     putExtra(AlarmaReceiver.EXTRA_HORA, hora)
+                    putExtra(AlarmaReceiver.EXTRA_MINUTOS, minutosElegidos)
+                    putExtra(AlarmaReceiver.EXTRA_ESTILO, estilo)
+                    putExtra(AlarmaReceiver.EXTRA_POSPUESTAS, pospuestas)
                 }
             )
             finish()
@@ -86,9 +94,17 @@ class AlarmaActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                     "Es hora de tu recordatorio"
                 }
 
+                // Pasti repite el aviso cada 10 segundos, hasta 6 veces (1 minuto)
                 LaunchedEffect(ttsListo, mostrarNombre) {
                     if (ttsListo) {
-                        tts?.speak(textoVoz, TextToSpeech.QUEUE_FLUSH, null, "pasti_aviso")
+                        repeat(6) {
+                            tts?.speak(textoVoz, TextToSpeech.QUEUE_FLUSH, null, "pasti_aviso")
+                            delay(10_000)
+                        }
+                        // Si nadie respondió, cuenta como una pospuesta automática
+                        if (pospuestas < AlarmaReceiver.MAX_POSPUESTAS) {
+                            enviarAccion(AccionReceiver.ACCION_POSPONER)
+                        }
                     }
                 }
 
@@ -160,6 +176,16 @@ class AlarmaActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                         }
                     }
 
+                    if (pospuestas > 0) {
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Text(
+                            text = "Pospuesta $pospuestas de ${AlarmaReceiver.MAX_POSPUESTAS}",
+                            fontSize = 18.sp,
+                            color = TextoAlarma,
+                            textAlign = TextAlign.Center
+                        )
+                    }
+
                     Spacer(modifier = Modifier.height(32.dp))
 
                     Button(
@@ -177,16 +203,43 @@ class AlarmaActivity : ComponentActivity(), TextToSpeech.OnInitListener {
 
                     Spacer(modifier = Modifier.height(16.dp))
 
-                    OutlinedButton(
-                        onClick = { enviarAccion(AccionReceiver.ACCION_POSPONER) },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(64.dp)
-                    ) {
+                    if (pospuestas < AlarmaReceiver.MAX_POSPUESTAS) {
                         Text(
-                            text = "Posponer ${AccionReceiver.MINUTOS_POSPONER} min",
+                            text = "Posponer",
                             fontSize = 20.sp,
+                            fontWeight = FontWeight.Bold,
                             color = TextoAlarma
+                        )
+
+                        Spacer(modifier = Modifier.height(8.dp))
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            listOf(5, 10, 15).forEach { opcion ->
+                                OutlinedButton(
+                                    onClick = {
+                                        enviarAccion(AccionReceiver.ACCION_POSPONER, opcion)
+                                    },
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .height(64.dp)
+                                ) {
+                                    Text(
+                                        text = "$opcion min",
+                                        fontSize = 20.sp,
+                                        color = TextoAlarma
+                                    )
+                                }
+                            }
+                        }
+                    } else {
+                        Text(
+                            text = "Ya no se puede posponer más",
+                            fontSize = 18.sp,
+                            color = TextoAlarma,
+                            textAlign = TextAlign.Center
                         )
                     }
                 }

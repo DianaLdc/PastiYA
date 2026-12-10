@@ -34,6 +34,9 @@ class AlarmaReceiver : BroadcastReceiver() {
         const val EXTRA_ESTILO = "extra_estilo"
         const val EXTRA_MED_ID = "extra_med_id"
         const val EXTRA_HORA = "extra_hora"
+        const val EXTRA_MINUTOS = "extra_minutos"
+        const val EXTRA_POSPUESTAS = "extra_pospuestas"
+        const val MAX_POSPUESTAS = 3
 
     }
 
@@ -45,6 +48,8 @@ class AlarmaReceiver : BroadcastReceiver() {
         val estilo = intent.getStringExtra(EXTRA_ESTILO) ?: "ALARMA"
         val medId = intent.getIntExtra(EXTRA_MED_ID, 0)
         val hora = intent.getStringExtra(EXTRA_HORA) ?: ""
+        val minutos = intent.getIntExtra(EXTRA_MINUTOS, 10)
+        val pospuestas = intent.getIntExtra(EXTRA_POSPUESTAS, 0)
 
         crearCanales(context)
 
@@ -62,6 +67,9 @@ class AlarmaReceiver : BroadcastReceiver() {
             putExtra(EXTRA_ID, idNotificacion)
             putExtra(EXTRA_MED_ID, medId)
             putExtra(EXTRA_HORA, hora)
+            putExtra(EXTRA_MINUTOS, minutos)
+            putExtra(EXTRA_ESTILO, estilo)
+            putExtra(EXTRA_POSPUESTAS, pospuestas)
         }
         val abrirAlarma = PendingIntent.getActivity(
             context,
@@ -80,6 +88,8 @@ class AlarmaReceiver : BroadcastReceiver() {
                 putExtra(EXTRA_MED_ID, medId)
                 putExtra(EXTRA_HORA, hora)
                 putExtra(EXTRA_ESTILO, estilo)
+                putExtra(EXTRA_MINUTOS, minutos)
+                putExtra(EXTRA_POSPUESTAS, pospuestas)
             }
             return PendingIntent.getBroadcast(
                 context,
@@ -95,7 +105,7 @@ class AlarmaReceiver : BroadcastReceiver() {
             .setContentTitle("Es hora de tu recordatorio")
             .build()
 
-        val notificacion = NotificationCompat.Builder(context, canal)
+        val constructor = NotificationCompat.Builder(context, canal)
             .setSmallIcon(android.R.drawable.ic_dialog_info)
             .setContentTitle("Es hora de tu medicina")
             .setContentText("$nombre $dosis".trim())
@@ -107,12 +117,17 @@ class AlarmaReceiver : BroadcastReceiver() {
             .setFullScreenIntent(abrirAlarma, true)
             .setAutoCancel(true)
             .addAction(0, "Ya la tomé", accion(AccionReceiver.ACCION_TOMADA, 1))
-            .addAction(
+
+        // Después de 3 pospuestas ya no se puede posponer más
+        if (pospuestas < MAX_POSPUESTAS) {
+            constructor.addAction(
                 0,
-                "Posponer ${AccionReceiver.MINUTOS_POSPONER} min",
+                "Posponer $minutos min",
                 accion(AccionReceiver.ACCION_POSPONER, 2)
             )
-            .build()
+        }
+
+        val notificacion = constructor.build()
 
         val permisoOk = Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
                 ContextCompat.checkSelfPermission(

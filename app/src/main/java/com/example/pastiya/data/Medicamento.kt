@@ -32,5 +32,9 @@ data class Medicamento(
 
     // Cómo avisa la app: "ALARMA", "VOZ" o "VIBRACION"
     @ColumnInfo(defaultValue = "ALARMA")
-    val estiloAviso: String = "ALARMA"
+    val estiloAviso: String = "ALARMA",
+
+    // Cuántos minutos se pospone el aviso: 5, 10 o 15
+    @ColumnInfo(defaultValue = "10")
+    val minutosPosponer: Int = 10
 )
