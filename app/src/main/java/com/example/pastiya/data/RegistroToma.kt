@@ -1,9 +1,18 @@
 package com.example.pastiya.data
 
 import androidx.room.Entity
+import androidx.room.Index
 import androidx.room.PrimaryKey
 
-@Entity(tableName = "registros_tomas")
+@Entity(
+    tableName = "registros_tomas",
+    indices = [
+        Index(
+            value = ["medicamentoId", "fecha", "horaProgramada"],
+            unique = true
+        )
+    ]
+)
 data class RegistroToma(
 
     @PrimaryKey(autoGenerate = true)
