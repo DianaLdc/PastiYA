@@ -7,6 +7,7 @@ import com.example.pastiya.data.AppDatabase
 import com.example.pastiya.data.RegistroToma
 import com.example.pastiya.data.Tomas
 import java.time.LocalDate
+import java.time.LocalDateTime
 import java.time.LocalTime
 import java.time.format.DateTimeFormatter
 
@@ -16,40 +17,26 @@ class SincronizarDosisWorker(
 ) : CoroutineWorker(context, params) {
 
     override suspend fun doWork(): Result {
-
         return try {
-            val dao = AppDatabase.obtener(applicationContext)
-                .medicamentoDao()
-
-            val ahora = LocalTime.now()
-            val hoy = LocalDate.now()
-
-            val fechaISO = hoy.format(
-                DateTimeFormatter.ISO_LOCAL_DATE
-            )
-
+            val dao = AppDatabase.obtener(applicationContext).medicamentoDao()
+            val ahora = LocalDateTime.now()
+            val hoy = ahora.toLocalDate()
             val medicamentos = dao.listarTodosMedicamentos()
 
-            val registrosExistentes =
-                dao.obtenerRegistrosPorFecha(fechaISO)
+            // Crear registros para una ventana de 30 días:
+            // hoy y los siguientes 29 días.
+            for (desplazamiento in 0 until 30) {
+                val fecha = hoy.plusDays(desplazamiento.toLong())
+                val fechaRegistro = fecha.format(DateTimeFormatter.ISO_LOCAL_DATE)
 
-            for (medicamento in medicamentos) {
+                for (medicamento in medicamentos) {
+                    val horas = Tomas.tomasDelDia(medicamento, fecha)
 
-                // Las horas de hoy salen de Tomas (periodo, días y frecuencia reales)
-                for (horaProgramada in Tomas.tomasDelDia(medicamento, hoy)) {
+                    for (hora in horas) {
+                        val horaTexto = Tomas.textoHora(hora)
 
-                    val horario = Tomas.textoHora(horaProgramada)
-
-                    val registroExistente = registrosExistentes.firstOrNull {
-                        it.medicamentoId == medicamento.id &&
-                                it.horaProgramada == horario
-                    }
-
-                    if (registroExistente == null) {
-
-                        val estadoInicial = if (
-                            ahora.isAfter(horaProgramada)
-                        ) {
+                        val momentoToma = LocalDateTime.of(fecha, hora)
+                        val estadoInicial = if (momentoToma.isBefore(ahora)) {
                             "OMITIDA"
                         } else {
                             "PENDIENTE"
@@ -59,30 +46,62 @@ class SincronizarDosisWorker(
                             RegistroToma(
                                 medicamentoId = medicamento.id,
                                 medicamentoNombre = medicamento.nombre,
-                                fecha = fechaISO,
-                                horaProgramada = horario,
+                                fecha = fechaRegistro,
+                                horaProgramada = horaTexto,
                                 estado = estadoInicial
                             )
-                        )
-
-                    } else if (
-                        registroExistente.estado == "PENDIENTE" &&
-                        ahora.isAfter(horaProgramada)
-                    ) {
-
-                        dao.actualizarEstado(
-                            id = registroExistente.id,
-                            estado = "OMITIDA",
-                            horaConfirmacion = null
                         )
                     }
                 }
             }
 
-            Result.success()
+            // Cerrar pendientes vencidos de cualquier día, por ejemplo,
+            // si el teléfono estuvo apagado o la app no se abrió.
+            val pendientes = dao.listarPendientes()
 
+            for (registro in pendientes) {
+                val fecha = parsearFechaRegistro(registro.fecha)
+                    ?: continue
+
+                val hora = Tomas.parsearHora(registro.horaProgramada)
+                    ?: continue
+
+                val momentoToma = LocalDateTime.of(fecha, hora)
+
+                if (momentoToma.isBefore(ahora)) {
+                    dao.actualizarEstado(
+                        id = registro.id,
+                        estado = "OMITIDA",
+                        horaConfirmacion = null
+                    )
+                }
+            }
+
+            Result.success()
         } catch (e: Exception) {
             Result.retry()
+        }
+    }
+
+    private fun parsearFechaRegistro(texto: String): LocalDate? {
+        // Formato normalizado de registros: yyyy-MM-dd.
+        try {
+            return LocalDate.parse(
+                texto,
+                DateTimeFormatter.ISO_LOCAL_DATE
+            )
+        } catch (_: Exception) {
+            // Compatibilidad con registros antiguos que pudieran haberse
+            // guardado como dd/MM/yyyy.
+        }
+
+        return try {
+            LocalDate.parse(
+                texto,
+                DateTimeFormatter.ofPattern("dd/MM/yyyy")
+            )
+        } catch (_: Exception) {
+            null
         }
     }
 }
