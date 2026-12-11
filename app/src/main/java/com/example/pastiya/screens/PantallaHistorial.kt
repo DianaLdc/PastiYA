@@ -20,10 +20,10 @@ import androidx.compose.ui.unit.sp
 import com.example.pastiya.data.Medicamento
 import com.example.pastiya.data.RegistroToma as RegistroTomaDB
 import com.example.pastiya.data.Tomas
-import java.text.SimpleDateFormat
-import java.util.Calendar
 import java.util.Locale
 import java.time.LocalDate
+import java.time.DayOfWeek
+import java.time.temporal.TemporalAdjusters
 import java.time.YearMonth
 import java.time.format.DateTimeFormatter
 import java.time.format.TextStyle
@@ -47,7 +47,8 @@ private val AzulClaro = Color(0xFFEAF3FC)
 private val VerdeCalendario = Color(0xFF62B58A)
 private val AmarilloCalendario = Color(0xFFE9B84C)
 private val RojoCalendario = Color(0xFFE47777)
-private val AzulPendiente = Color(0xFF6D9FD5)
+private val AzulPendiente = Color(0xFFA4C3E3)
+private val AzulTextoFecha = Color(0xFF6F98BA)
 private val GrisCalendario = Color(0xFFE8E8E8)
 
 // ESTADOS DE CADA TOMA
@@ -78,13 +79,8 @@ fun PantallaHistorial(
     onIrAPasti: () -> Unit
 ) {
 
-    var filtroSeleccionado by remember {
-        mutableStateOf("Todas")
-    }
-
-    var tomaPorConfirmar by remember {
-        mutableStateOf<RegistroToma?>(null)
-    }
+    var mostrarSelectorActivos by remember { mutableStateOf(false) }
+    var mostrarSelectorTerminados by remember { mutableStateOf(false) }
 
     // FECHA ACTUAL
     val hoy = LocalDate.now()
@@ -101,48 +97,27 @@ fun PantallaHistorial(
         fechaFin != null && fechaFin.isBefore(hoy)
     }
 
-    // MEDICAMENTO SELECCIONADO
-    var medicamentoSeleccionado by remember(medicamentos) {
-        mutableStateOf(
-            medicamentosActivos.firstOrNull()
-                ?: medicamentosTerminados.firstOrNull()
-        )
+    var medicamentoActivoSeleccionado by remember(medicamentosActivos) {
+        mutableStateOf<Medicamento?>(null)
+    }
+    var medicamentoTerminadoSeleccionado by remember(medicamentosTerminados) {
+        mutableStateOf<Medicamento?>(null)
     }
 
-    var mostrarSelector by remember {
-        mutableStateOf(false)
-    }
+    var mesActivo by remember { mutableStateOf(YearMonth.now()) }
+    var diaActivo by remember { mutableStateOf<LocalDate?>(null) }
 
-    var mesActual by remember {
-        mutableStateOf(YearMonth.now())
-    }
+    var mesTerminado by remember { mutableStateOf(YearMonth.now()) }
+    var diaTerminado by remember { mutableStateOf<LocalDate?>(null) }
 
-    var diaSeleccionado by remember {
-        mutableStateOf<LocalDate?>(hoy)
-    }
+    // RESUMEN SEMANAL: siempre lunes-domingo, independiente de la región del teléfono.
+    // También se excluyen tomas futuras que pertenezcan a semanas posteriores.
+    val inicioSemana = hoy.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
+    val finSemana = inicioSemana.plusDays(6)
 
-    // REGISTROS DEL MEDICAMENTO SELECCIONADO
-    val registrosDelMedicamento = registrosCalendario.filter {
-        it.medicamentoId == medicamentoSeleccionado?.id
-    }
-
-    // RESUMEN SEMANAL
-    val formatoFecha = SimpleDateFormat(
-        "yyyy-MM-dd",
-        Locale.getDefault()
-    )
-
-    val inicioSemana = Calendar.getInstance().apply {
-        set(Calendar.DAY_OF_WEEK, firstDayOfWeek)
-        set(Calendar.HOUR_OF_DAY, 0)
-        set(Calendar.MINUTE, 0)
-        set(Calendar.SECOND, 0)
-        set(Calendar.MILLISECOND, 0)
-    }
-
-    val registrosSemana = registros.filter {
-        val fecha = formatoFecha.parse(it.fecha)
-        fecha != null && !fecha.before(inicioSemana.time)
+    val registrosSemana = registros.filter { registro ->
+        val fecha = convertirFechaRegistro(registro.fecha)
+        fecha != null && !fecha.isBefore(inicioSemana) && !fecha.isAfter(finSemana)
     }
 
     val tomadas = registrosSemana.count {
@@ -164,21 +139,6 @@ fun PantallaHistorial(
     } else {
         0
     }
-
-    // FILTROS DEL HISTORIAL GENERAL
-    val registrosFiltrados = registros
-        .filter {
-            when (filtroSeleccionado) {
-                "Tomadas" -> it.estado == EstadoToma.TOMADA
-                "Pendientes" -> it.estado == EstadoToma.PENDIENTE
-                "Omitidas" -> it.estado == EstadoToma.OMITIDA
-                else -> true
-            }
-        }
-        .sortedWith(
-            compareByDescending<RegistroToma> { it.fecha }
-                .thenByDescending { Tomas.parsearHora(it.horaProgramada) ?: LocalTime.MIN }
-        )
 
     Column(
         modifier = Modifier
@@ -342,677 +302,179 @@ fun PantallaHistorial(
 
             // SEGUIMIENTO DE TRATAMIENTOS
             item {
-
-                Text(
-                    text = "Seguimiento de tratamientos",
-                    fontSize = 21.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = TextoHistorial
-                )
-
-                Text(
-                    text = "Consulta cómo has cumplido cada tratamiento.",
-                    fontSize = 13.sp,
-                    color = SecundarioHistorial
-                )
-
-                Spacer(modifier = Modifier.height(18.dp))
-
-                // MEDICAMENTOS ACTIVOS
-                Text(
-                    text = "Tratamientos activos",
-                    fontSize = 17.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = TextoHistorial
-                )
-
-                Spacer(modifier = Modifier.height(10.dp))
-
-                if (medicamentosActivos.isEmpty()) {
-
+                Column(modifier = Modifier.fillMaxWidth()) {
                     Text(
-                        text = "No tienes tratamientos activos.",
-                        color = SecundarioHistorial,
-                        fontSize = 13.sp
-                    )
-
-                } else {
-
-                    Box {
-
-                        Card(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable {
-                                    mostrarSelector = true
-                                },
-                            colors = CardDefaults.cardColors(
-                                containerColor = AzulClaro
-                            ),
-                            shape = RoundedCornerShape(14.dp)
-                        ) {
-
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(16.dp),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-
-                                Column {
-                                    Text(
-                                        text = "Medicamento seleccionado",
-                                        fontSize = 12.sp,
-                                        color = AzulPrincipal
-                                    )
-
-                                    Text(
-                                        text = medicamentoSeleccionado?.nombre
-                                            ?: "Seleccionar medicamento",
-                                        fontSize = 17.sp,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = AzulPrincipal
-                                    )
-                                }
-
-                                Text(
-                                    text = "▼",
-                                    color = AzulPrincipal
-                                )
-                            }
-                        }
-
-                        DropdownMenu(
-                            expanded = mostrarSelector,
-                            onDismissRequest = {
-                                mostrarSelector = false
-                            }
-                        ) {
-
-                            medicamentosActivos.forEach { medicamento ->
-
-                                DropdownMenuItem(
-                                    text = {
-                                        Text(medicamento.nombre)
-                                    },
-                                    onClick = {
-                                        medicamentoSeleccionado = medicamento
-                                        mesActual = YearMonth.now()
-                                        diaSeleccionado = hoy
-                                        mostrarSelector = false
-                                    }
-                                )
-                            }
-                        }
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(20.dp))
-
-                // CALENDARIO DEL MEDICAMENTO
-                if (medicamentoSeleccionado != null) {
-
-                    Text(
-                        text = "Mi calendario de tratamiento",
-                        fontSize = 17.sp,
+                        text = "Seguimiento de tratamientos",
+                        fontSize = 22.sp,
                         fontWeight = FontWeight.Bold,
                         color = TextoHistorial
                     )
-
-                    Spacer(modifier = Modifier.height(10.dp))
-
-                    Card(
-                        modifier = Modifier.fillMaxWidth(),
-                        colors = CardDefaults.cardColors(
-                            containerColor = Color.White
-                        ),
-                        shape = RoundedCornerShape(18.dp),
-                        elevation = CardDefaults.cardElevation(2.dp)
-                    ) {
-
-                        Column(
-                            modifier = Modifier.padding(14.dp)
-                        ) {
-
-                            // CAMBIO DE MES
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-
-                                TextButton(
-                                    onClick = {
-                                        mesActual = mesActual.minusMonths(1)
-                                        diaSeleccionado = null
-                                    }
-                                ) {
-                                    Text(
-                                        "‹",
-                                        fontSize = 26.sp,
-                                        color = AzulPrincipal
-                                    )
-                                }
-
-                                Text(
-                                    text = mesActual.month
-                                        .getDisplayName(
-                                            TextStyle.FULL,
-                                            Locale("es", "PE")
-                                        )
-                                        .replaceFirstChar { it.uppercase() } +
-                                            " ${mesActual.year}",
-                                    fontSize = 17.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = AzulPrincipal
-                                )
-
-                                TextButton(
-                                    onClick = {
-                                        mesActual = mesActual.plusMonths(1)
-                                        diaSeleccionado = null
-                                    }
-                                ) {
-                                    Text(
-                                        "›",
-                                        fontSize = 26.sp,
-                                        color = AzulPrincipal
-                                    )
-                                }
-                            }
-
-                            Spacer(modifier = Modifier.height(10.dp))
-
-                            // DÍAS DE LA SEMANA
-                            Row(
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                listOf("L", "M", "M", "J", "V", "S", "D")
-                                    .forEach { dia ->
-
-                                        Text(
-                                            text = dia,
-                                            modifier = Modifier.weight(1f),
-                                            color = Color.Gray,
-                                            fontWeight = FontWeight.Bold,
-                                            fontSize = 13.sp,
-                                            textAlign = TextAlign.Center
-                                        )
-                                    }
-                            }
-
-                            Spacer(modifier = Modifier.height(8.dp))
-
-                            // CUADRÍCULA DEL CALENDARIO
-                            val primerDia = mesActual.atDay(1)
-                            val espaciosIniciales =
-                                primerDia.dayOfWeek.value - 1
-
-                            val totalDias = mesActual.lengthOfMonth()
-
-                            val totalCeldas =
-                                ((espaciosIniciales + totalDias + 6) / 7) * 7
-
-                            val totalFilas = totalCeldas / 7
-
-                            repeat(totalFilas) { fila ->
-
-                                Row(
-                                    modifier = Modifier.fillMaxWidth()
-                                ) {
-
-                                    repeat(7) { columna ->
-
-                                        val indice = fila * 7 + columna
-                                        val numeroDia =
-                                            indice - espaciosIniciales + 1
-
-                                        if (numeroDia in 1..totalDias) {
-
-                                            val fecha = mesActual.atDay(numeroDia)
-
-                                            val registrosDia =
-                                                registrosDelMedicamento.filter {
-                                                    convertirFechaRegistro(it.fecha) == fecha
-                                                }
-
-                                            val colorDia =
-                                                if (registrosDia.isEmpty() &&
-                                                    diaProgramado(medicamentoSeleccionado, fecha, hoy)
-                                                ) {
-                                                    AzulPendiente
-                                                } else {
-                                                    obtenerColorDia(registrosDia)
-                                                }
-
-                                            val seleccionado =
-                                                diaSeleccionado == fecha
-
-                                            Box(
-                                                modifier = Modifier
-                                                    .weight(1f)
-                                                    .aspectRatio(1f)
-                                                    .padding(3.dp)
-                                                    .background(
-                                                        colorDia,
-                                                        CircleShape
-                                                    )
-                                                    .then(
-                                                        if (seleccionado) {
-                                                            Modifier.border(
-                                                                2.dp,
-                                                                AzulPrincipal,
-                                                                CircleShape
-                                                            )
-                                                        } else {
-                                                            Modifier
-                                                        }
-                                                    )
-                                                    .clickable {
-                                                        diaSeleccionado = fecha
-                                                    },
-                                                contentAlignment = Alignment.Center
-                                            ) {
-
-                                                Text(
-                                                    text = numeroDia.toString(),
-                                                    color = if (colorDia == GrisCalendario) {
-                                                        Color.DarkGray
-                                                    } else {
-                                                        Color.White
-                                                    },
-                                                    fontWeight = if (seleccionado) {
-                                                        FontWeight.ExtraBold
-                                                    } else {
-                                                        FontWeight.Normal
-                                                    },
-                                                    fontSize = 13.sp
-                                                )
-                                            }
-
-                                        } else {
-
-                                            Spacer(
-                                                modifier = Modifier
-                                                    .weight(1f)
-                                                    .aspectRatio(1f)
-                                            )
-                                        }
-                                    }
-                                }
-                            }
-
-                            Spacer(modifier = Modifier.height(15.dp))
-
-                            // LEYENDA
-                            Text(
-                                text = "Leyenda",
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 14.sp,
-                                color = TextoHistorial
-                            )
-
-                            Spacer(modifier = Modifier.height(8.dp))
-
-                            LeyendaColor(
-                                VerdeCalendario,
-                                "Todas tomadas"
-                            )
-
-                            LeyendaColor(
-                                AmarilloCalendario,
-                                "Algunas tomadas y otras omitidas"
-                            )
-
-                            LeyendaColor(
-                                RojoCalendario,
-                                "Todas omitidas"
-                            )
-
-                            LeyendaColor(
-                                AzulPendiente,
-                                "Dosis pendientes"
-                            )
-
-                            LeyendaColor(
-                                GrisCalendario,
-                                "Sin dosis registradas"
-                            )
-
-                            Spacer(modifier = Modifier.height(15.dp))
-
-                            HorizontalDivider(
-                                color = Color(0xFFEAEAEA)
-                            )
-
-                            Spacer(modifier = Modifier.height(12.dp))
-
-                            // DETALLE DEL DÍA
-                            Text(
-                                text = diaSeleccionado?.format(
-                                    DateTimeFormatter.ofPattern("dd/MM/yyyy")
-                                ) ?: "Selecciona un día",
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 16.sp,
-                                color = AzulPrincipal
-                            )
-
-                            Spacer(modifier = Modifier.height(10.dp))
-
-                            val registrosSeleccionados =
-                                registrosDelMedicamento.filter {
-                                    convertirFechaRegistro(it.fecha) ==
-                                            diaSeleccionado
-                                }
-
-                            if (diaSeleccionado == null) {
-
-                                Text(
-                                    text = "Selecciona un día del calendario para consultar sus dosis.",
-                                    color = Color.Gray,
-                                    fontSize = 13.sp
-                                )
-
-                            } else if (registrosSeleccionados.isEmpty()) {
-
-                                Text(
-                                    text = "No hay dosis registradas para este día.",
-                                    color = Color.Gray,
-                                    fontSize = 13.sp
-                                )
-
-                            } else {
-
-                                registrosSeleccionados
-                                    .sortedBy { it.horaProgramada }
-                                    .forEach { registro ->
-
-                                        val (simbolo, descripcion, color) =
-                                            when (registro.estado) {
-
-                                                "TOMADA" -> Triple(
-                                                    "✓",
-                                                    "Tomada",
-                                                    VerdeCalendario
-                                                )
-
-                                                "OMITIDA" -> Triple(
-                                                    "✕",
-                                                    "Omitida",
-                                                    RojoCalendario
-                                                )
-
-                                                else -> Triple(
-                                                    "◷",
-                                                    "Pendiente",
-                                                    AzulPendiente
-                                                )
-                                            }
-
-                                        Row(
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .padding(vertical = 6.dp),
-                                            horizontalArrangement =
-                                                Arrangement.SpaceBetween,
-                                            verticalAlignment =
-                                                Alignment.CenterVertically
-                                        ) {
-
-                                            Text(
-                                                text = registro.horaProgramada,
-                                                fontSize = 14.sp,
-                                                color = TextoHistorial
-                                            )
-
-                                            Text(
-                                                text = "$simbolo $descripcion",
-                                                color = color,
-                                                fontWeight = FontWeight.SemiBold,
-                                                fontSize = 14.sp
-                                            )
-                                        }
-                                    }
-                            }
-                        }
-                    }
-
-                } else {
-
                     Text(
-                        text = "Agrega un medicamento para comenzar a consultar tu calendario.",
+                        text = "Consulta tus calendarios y el estado de tus dosis.",
+                        fontSize = 14.sp,
                         color = SecundarioHistorial,
-                        fontSize = 13.sp
+                        modifier = Modifier.padding(top = 3.dp)
                     )
-                }
 
-                Spacer(modifier = Modifier.height(25.dp))
+                    Spacer(modifier = Modifier.height(22.dp))
 
-                // TRATAMIENTOS TERMINADOS
-                Text(
-                    text = "Tratamientos terminados",
-                    fontSize = 18.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = TextoHistorial
-                )
+                    Text(
+                        text = "Tratamientos activos",
+                        fontSize = 19.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = TextoHistorial
+                    )
+                    Spacer(modifier = Modifier.height(9.dp))
 
-                Text(
-                    text = "Consulta el seguimiento de tus tratamientos anteriores.",
-                    fontSize = 13.sp,
-                    color = SecundarioHistorial,
-                    modifier = Modifier.padding(top = 4.dp, bottom = 10.dp)
-                )
-
-                if (medicamentosTerminados.isEmpty()) {
-
-                    Card(
-                        modifier = Modifier.fillMaxWidth(),
-                        colors = CardDefaults.cardColors(
-                            containerColor = Color.White
-                        ),
-                        shape = RoundedCornerShape(12.dp)
-                    ) {
-
+                    if (medicamentosActivos.isEmpty()) {
                         Text(
-                            text = "Todavía no tienes tratamientos terminados.",
-                            modifier = Modifier.padding(16.dp),
-                            color = Color.Gray,
-                            fontSize = 13.sp
+                            text = "No tienes tratamientos activos.",
+                            color = SecundarioHistorial,
+                            fontSize = 14.sp
                         )
-                    }
-
-                } else {
-
-                    medicamentosTerminados.forEach { medicamento ->
-
-                        Card(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(vertical = 5.dp)
-                                .clickable {
-
-                                    medicamentoSeleccionado = medicamento
-
-                                    val fechaFin =
-                                        convertirFechaMedicamento(
-                                            medicamento.fechaFinal
-                                        )
-
-                                    if (fechaFin != null) {
-                                        mesActual = YearMonth.from(fechaFin)
-                                        diaSeleccionado = fechaFin
-                                    } else {
-                                        mesActual = YearMonth.now()
-                                        diaSeleccionado = hoy
-                                    }
-                                },
-                            colors = CardDefaults.cardColors(
-                                containerColor = Color.White
-                            ),
-                            shape = RoundedCornerShape(12.dp)
-                        ) {
-
-                            Column(
-                                modifier = Modifier.padding(15.dp)
-                            ) {
-
-                                Text(
-                                    text = medicamento.nombre,
-                                    fontWeight = FontWeight.Bold,
-                                    color = AzulPrincipal
-                                )
-
-                                Text(
-                                    text = "Tratamiento finalizado",
-                                    fontSize = 12.sp,
-                                    color = Color.Gray
-                                )
-
-                                Text(
-                                    text = "Toca para consultar su calendario",
-                                    fontSize = 12.sp,
-                                    color = AzulPrincipal
-                                )
+                    } else {
+                        SelectorMedicamentoHistorial(
+                            medicamentos = medicamentosActivos,
+                            seleccionado = medicamentoActivoSeleccionado,
+                            desplegado = mostrarSelectorActivos,
+                            onExpandir = { mostrarSelectorActivos = it },
+                            onLimpiar = {
+                                medicamentoActivoSeleccionado = null
+                                diaActivo = null
+                                mostrarSelectorActivos = false
+                            },
+                            onSeleccionar = { medicamento ->
+                                medicamentoActivoSeleccionado = medicamento
+                                mesActivo = YearMonth.now()
+                                diaActivo = hoy
+                                mostrarSelectorActivos = false
                             }
+                        )
+
+                        medicamentoActivoSeleccionado?.let { medicamento ->
+                            Spacer(modifier = Modifier.height(12.dp))
+                            CalendarioTratamiento(
+                                medicamento = medicamento,
+                                registros = registrosCalendario.filter {
+                                    it.medicamentoId == medicamento.id
+                                },
+                                mesActual = mesActivo,
+                                diaSeleccionado = diaActivo,
+                                hoy = hoy,
+                                onMesAnterior = {
+                                    mesActivo = mesActivo.minusMonths(1)
+                                    diaActivo = null
+                                },
+                                onMesSiguiente = {
+                                    mesActivo = mesActivo.plusMonths(1)
+                                    diaActivo = null
+                                },
+                                onSeleccionarDia = { diaActivo = it }
+                            )
                         }
                     }
-                }
-            }
 
-            // REGISTRO GENERAL DE TOMAS
-            item {
+                    Spacer(modifier = Modifier.height(24.dp))
 
-                Column {
                     Text(
-                        text = "Registro de tomas",
+                        text = "Tratamientos terminados",
                         fontSize = 19.sp,
                         fontWeight = FontWeight.Bold,
                         color = TextoHistorial
                     )
 
-                    Text(
-                        text = "Registros recibidos: ${registros.size}",
-                        fontSize = 13.sp,
-                        color = TerracotaHistorial
-                    )
-                }
-            }
-
-            // FILTROS
-            item {
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(5.dp)
-                ) {
-
-                    listOf(
-                        "Todas",
-                        "Tomadas",
-                        "Pendientes",
-                        "Omitidas"
-                    ).forEach { filtro ->
-
-                        val seleccionado =
-                            filtroSeleccionado == filtro
-
-                        Surface(
-                            modifier = Modifier
-                                .weight(1f)
-                                .height(38.dp),
-                            shape = RoundedCornerShape(20.dp),
-                            color = if (seleccionado) {
-                                IndicadorHistorial
-                            } else {
-                                Color.White
+                    if (medicamentosTerminados.isEmpty()) {
+                        Text(
+                            text = "Todavía no tienes tratamientos terminados.",
+                            color = SecundarioHistorial,
+                            fontSize = 14.sp
+                        )
+                    } else {
+                        SelectorMedicamentoHistorial(
+                            medicamentos = medicamentosTerminados,
+                            seleccionado = medicamentoTerminadoSeleccionado,
+                            desplegado = mostrarSelectorTerminados,
+                            onExpandir = { mostrarSelectorTerminados = it },
+                            onLimpiar = {
+                                medicamentoTerminadoSeleccionado = null
+                                diaTerminado = null
+                                mostrarSelectorTerminados = false
                             },
-                            border = androidx.compose.foundation.BorderStroke(
-                                1.dp,
-                                if (seleccionado) {
-                                    TerracotaHistorial
+                            onSeleccionar = { medicamento ->
+                                medicamentoTerminadoSeleccionado = medicamento
+                                val fechaFin = convertirFechaMedicamento(medicamento.fechaFinal)
+                                if (fechaFin != null) {
+                                    mesTerminado = YearMonth.from(fechaFin)
+                                    diaTerminado = fechaFin
                                 } else {
-                                    BordeHistorial
+                                    mesTerminado = YearMonth.now()
+                                    diaTerminado = hoy
                                 }
-                            ),
-                            onClick = {
-                                filtroSeleccionado = filtro
+                                mostrarSelectorTerminados = false
                             }
-                        ) {
+                        )
 
-                            Box(
-                                contentAlignment = Alignment.Center
-                            ) {
-
-                                Text(
-                                    text = filtro,
-                                    fontSize = 10.sp,
-                                    maxLines = 1,
-                                    color = if (seleccionado) {
-                                        TerracotaHistorial
-                                    } else {
-                                        SecundarioHistorial
-                                    },
-                                    fontWeight = if (seleccionado) {
-                                        FontWeight.SemiBold
-                                    } else {
-                                        FontWeight.Normal
-                                    }
-                                )
-                            }
+                        medicamentoTerminadoSeleccionado?.let { medicamento ->
+                            Spacer(modifier = Modifier.height(12.dp))
+                            CalendarioTratamiento(
+                                medicamento = medicamento,
+                                registros = registrosCalendario.filter {
+                                    it.medicamentoId == medicamento.id
+                                },
+                                mesActual = mesTerminado,
+                                diaSeleccionado = diaTerminado,
+                                hoy = hoy,
+                                onMesAnterior = {
+                                    mesTerminado = mesTerminado.minusMonths(1)
+                                    diaTerminado = null
+                                },
+                                onMesSiguiente = {
+                                    mesTerminado = mesTerminado.plusMonths(1)
+                                    diaTerminado = null
+                                },
+                                onSeleccionarDia = { diaTerminado = it }
+                            )
                         }
                     }
-                }
-            }
-
-            // MENSAJE CUANDO NO HAY REGISTROS
-            if (registrosFiltrados.isEmpty()) {
-
-                item {
-
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(vertical = 25.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally
+                    Spacer(modifier = Modifier.height(24.dp))
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(16.dp),
+                        colors = CardDefaults.cardColors(containerColor = Color.White)
                     ) {
-
-                        Text(
-                            text = "💊",
-                            fontSize = 38.sp
-                        )
-
-                        Spacer(modifier = Modifier.height(8.dp))
-
-                        Text(
-                            text = "Todavía no hay registros",
-                            fontWeight = FontWeight.SemiBold,
-                            color = TextoHistorial
-                        )
-
-                        Text(
-                            text = "Aquí aparecerá tu historial de tomas.",
-                            fontSize = 13.sp,
-                            color = SecundarioHistorial
-                        )
+                        Column(modifier = Modifier.padding(14.dp)) {
+                            Text(
+                                text = "¿Qué significa cada color?",
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = TextoHistorial
+                            )
+                            Spacer(modifier = Modifier.height(6.dp))
+                            LeyendaColor(
+                                VerdeCalendario,
+                                "Tomaste todas las dosis.",
+                                Color(0xFF397452)
+                            )
+                            LeyendaColor(
+                                AmarilloCalendario,
+                                "Tomaste algunas dosis y otras quedaron pendientes.",
+                                Color(0xFF85600E)
+                            )
+                            LeyendaColor(
+                                RojoCalendario,
+                                "No tomaste ninguna dosis.",
+                                Color(0xFF9B4540)
+                            )
+                            LeyendaColor(
+                                AzulPendiente,
+                                "Aún tienes dosis pendientes.",
+                                Color(0xFF456887)
+                            )
+                        }
                     }
                 }
-
-            } else {
-
-                items(
-                    items = registrosFiltrados,
-                    key = { it.id }
-                ) { registro ->
-
-                    TarjetaRegistro(
-                        registro = registro,
-                        onConfirmar = {
-                            tomaPorConfirmar = registro
-                        }
-                    )
-                }
             }
+
         }
 
         // BARRA DE NAVEGACIÓN
@@ -1025,49 +487,6 @@ fun PantallaHistorial(
         )
     }
 
-    // DIÁLOGO DE CONFIRMACIÓN
-    tomaPorConfirmar?.let { registro ->
-
-        AlertDialog(
-            onDismissRequest = {
-                tomaPorConfirmar = null
-            },
-            title = {
-                Text("Confirmar medicamento")
-            },
-            text = {
-                Text(
-                    "¿Confirmas que tomaste ${registro.medicamento}?"
-                )
-            },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        onConfirmarToma(registro.id)
-                        tomaPorConfirmar = null
-                    }
-                ) {
-                    Text(
-                        "Sí, ya lo tomé",
-                        color = TerracotaHistorial
-                    )
-                }
-            },
-            dismissButton = {
-                TextButton(
-                    onClick = {
-                        tomaPorConfirmar = null
-                    }
-                ) {
-                    Text(
-                        "Cancelar",
-                        color = SecundarioHistorial
-                    )
-                }
-            },
-            containerColor = Color.White
-        )
-    }
 }
 
 // TARJETA DE RESUMEN
@@ -1110,27 +529,15 @@ private fun TarjetaResumen(
     }
 }
 
-// GRÁFICO SEMANAL
+// GRÁFICO SEMANAL: siempre muestra la semana actual de lunes a domingo.
 @Composable
 private fun GraficoSemanal(
     registros: List<RegistroToma>
 ) {
-
-    val formatoFecha = SimpleDateFormat(
-        "yyyy-MM-dd",
-        Locale.getDefault()
-    )
-
-    val formatoDia = SimpleDateFormat(
-        "EE",
-        Locale("es", "PE")
-    )
-
-    val dias = (6 downTo 0).map { diferencia ->
-        Calendar.getInstance().apply {
-            add(Calendar.DAY_OF_YEAR, -diferencia)
-        }
-    }
+    val hoy = LocalDate.now()
+    val lunes = hoy.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
+    val dias = (0..6).map { lunes.plusDays(it.toLong()) }
+    val localeEspanol = Locale("es", "PE")
 
     Row(
         modifier = Modifier
@@ -1139,21 +546,12 @@ private fun GraficoSemanal(
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.Bottom
     ) {
-
         dias.forEach { dia ->
-
-            val fecha = formatoFecha.format(dia.time)
-
             val tomasDelDia = registros.filter {
-                it.fecha == fecha
+                convertirFechaRegistro(it.fecha) == dia
             }
-
-            val cantidadTomadas = tomasDelDia.count {
-                it.estado == EstadoToma.TOMADA
-            }
-
+            val cantidadTomadas = tomasDelDia.count { it.estado == EstadoToma.TOMADA }
             val cantidadTotal = tomasDelDia.size
-
             val avance = if (cantidadTotal > 0) {
                 cantidadTomadas.toFloat() / cantidadTotal
             } else {
@@ -1165,41 +563,29 @@ private fun GraficoSemanal(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Bottom
             ) {
-
                 Text(
                     text = cantidadTomadas.toString(),
                     fontSize = 11.sp,
                     color = TextoHistorial
                 )
-
                 Spacer(modifier = Modifier.height(5.dp))
-
                 Box(
                     modifier = Modifier
                         .width(25.dp)
                         .height(85.dp)
-                        .background(
-                            Color(0xFFF1E4E0),
-                            RoundedCornerShape(10.dp)
-                        ),
+                        .background(Color(0xFFF1E4E0), RoundedCornerShape(10.dp)),
                     contentAlignment = Alignment.BottomCenter
                 ) {
-
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
                             .fillMaxHeight(avance)
-                            .background(
-                                TerracotaHistorial,
-                                RoundedCornerShape(10.dp)
-                            )
+                            .background(TerracotaHistorial, RoundedCornerShape(10.dp))
                     )
                 }
-
                 Spacer(modifier = Modifier.height(8.dp))
-
                 Text(
-                    text = formatoDia.format(dia.time)
+                    text = dia.dayOfWeek.getDisplayName(TextStyle.SHORT, localeEspanol)
                         .replaceFirstChar { it.uppercase() },
                     fontSize = 10.sp,
                     color = SecundarioHistorial
@@ -1209,131 +595,255 @@ private fun GraficoSemanal(
     }
 }
 
-// TARJETA DE REGISTRO
+// SELECTOR COMPARTIDO; INICIA CERRADO Y SIN MEDICAMENTO PRESELECCIONADO.
 @Composable
-private fun TarjetaRegistro(
-    registro: RegistroToma,
-    onConfirmar: () -> Unit
+private fun SelectorMedicamentoHistorial(
+    medicamentos: List<Medicamento>,
+    seleccionado: Medicamento?,
+    desplegado: Boolean,
+    onExpandir: (Boolean) -> Unit,
+    onLimpiar: () -> Unit,
+    onSeleccionar: (Medicamento) -> Unit
 ) {
-
-    val colorEstado = when (registro.estado) {
-        EstadoToma.TOMADA -> VerdeHistorial
-        EstadoToma.PENDIENTE -> AmarilloHistorial
-        EstadoToma.OMITIDA -> RojoHistorial
-    }
-
-    val textoEstado = when (registro.estado) {
-        EstadoToma.TOMADA -> "Tomada"
-        EstadoToma.PENDIENTE -> "Pendiente"
-        EstadoToma.OMITIDA -> "Omitida"
-    }
-
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(18.dp),
-        colors = CardDefaults.cardColors(
-            containerColor = Color.White
-        )
-    ) {
-
-        Column(
-            modifier = Modifier.padding(15.dp)
+    Box {
+        Card(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable { onExpandir(true) },
+            shape = RoundedCornerShape(14.dp),
+            colors = CardDefaults.cardColors(containerColor = AzulClaro),
+            border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFFD5E4F1))
         ) {
-
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 15.dp, vertical = 14.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
+                Text(
+                    text = seleccionado?.nombre ?: "Seleccionar medicamento",
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = AzulPrincipal
+                )
+                Text(text = "▼", color = AzulPrincipal, fontSize = 13.sp)
+            }
+        }
 
-                Box(
-                    modifier = Modifier
-                        .size(43.dp)
-                        .background(
-                            IndicadorHistorial,
-                            CircleShape
-                        ),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = "💊",
-                        fontSize = 21.sp
+        DropdownMenu(
+            expanded = desplegado,
+            onDismissRequest = { onExpandir(false) }
+        ) {
+            if (seleccionado != null) {
+                DropdownMenuItem(
+                    text = { Text("Quitar selección") },
+                    onClick = onLimpiar
+                )
+                HorizontalDivider()
+            }
+            medicamentos
+                .filter { medicamento -> medicamento.id != seleccionado?.id }
+                .forEach { medicamento ->
+                    DropdownMenuItem(
+                        text = { Text(medicamento.nombre) },
+                        onClick = { onSeleccionar(medicamento) }
                     )
                 }
+        }
+    }
+}
 
-                Spacer(modifier = Modifier.width(12.dp))
-
-                Column(
-                    modifier = Modifier.weight(1f)
-                ) {
-
-                    Text(
-                        text = registro.medicamento,
-                        fontWeight = FontWeight.SemiBold,
-                        fontSize = 15.sp,
-                        color = TextoHistorial
-                    )
-
-                    Text(
-                        text = "${registro.fecha} · ${registro.horaProgramada}",
-                        fontSize = 12.sp,
-                        color = SecundarioHistorial
-                    )
+// CALENDARIO REUTILIZABLE PARA TRATAMIENTOS ACTIVOS Y TERMINADOS
+@Composable
+private fun CalendarioTratamiento(
+    medicamento: Medicamento,
+    registros: List<RegistroTomaDB>,
+    mesActual: YearMonth,
+    diaSeleccionado: LocalDate?,
+    hoy: LocalDate,
+    onMesAnterior: () -> Unit,
+    onMesSiguiente: () -> Unit,
+    onSeleccionarDia: (LocalDate) -> Unit
+) {
+    val localeEspanol = Locale("es", "PE")
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(containerColor = Color.White),
+        shape = RoundedCornerShape(18.dp),
+        elevation = CardDefaults.cardElevation(2.dp)
+    ) {
+        Column(modifier = Modifier.padding(14.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                TextButton(onClick = onMesAnterior) {
+                    Text("‹", fontSize = 26.sp, color = AzulPrincipal)
                 }
+                Text(
+                    text = mesActual.month.getDisplayName(TextStyle.FULL, localeEspanol)
+                        .replaceFirstChar { it.uppercase() } + " ${mesActual.year}",
+                    fontSize = 17.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = AzulPrincipal
+                )
+                TextButton(onClick = onMesSiguiente) {
+                    Text("›", fontSize = 26.sp, color = AzulPrincipal)
+                }
+            }
 
-                Box(
-                    modifier = Modifier
-                        .background(
-                            colorEstado.copy(alpha = 0.13f),
-                            RoundedCornerShape(20.dp)
-                        )
-                        .padding(
-                            horizontal = 10.dp,
-                            vertical = 6.dp
-                        )
-                ) {
+            Spacer(modifier = Modifier.height(10.dp))
 
+            Row(modifier = Modifier.fillMaxWidth()) {
+                listOf("L", "M", "M", "J", "V", "S", "D").forEach { dia ->
                     Text(
-                        text = textoEstado,
-                        color = colorEstado,
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Medium
+                        text = dia,
+                        modifier = Modifier.weight(1f),
+                        color = Color.Gray,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 13.sp,
+                        textAlign = TextAlign.Center
                     )
                 }
             }
 
-            if (registro.estado == EstadoToma.TOMADA) {
+            Spacer(modifier = Modifier.height(8.dp))
 
-                registro.horaConfirmacion?.let {
+            val primerDia = mesActual.atDay(1)
+            val espaciosIniciales = primerDia.dayOfWeek.value - 1
+            val totalDias = mesActual.lengthOfMonth()
+            val totalCeldas = ((espaciosIniciales + totalDias + 6) / 7) * 7
 
-                    Spacer(modifier = Modifier.height(8.dp))
+            repeat(totalCeldas / 7) { fila ->
+                Row(modifier = Modifier.fillMaxWidth()) {
+                    repeat(7) { columna ->
+                        val indice = fila * 7 + columna
+                        val numeroDia = indice - espaciosIniciales + 1
+                        if (numeroDia in 1..totalDias) {
+                            val fecha = mesActual.atDay(numeroDia)
+                            val registrosDia = registros.filter {
+                                convertirFechaRegistro(it.fecha) == fecha
+                            }
+                            val inicio = convertirFechaMedicamento(medicamento.fechaInicio)
+                            val fin = convertirFechaMedicamento(medicamento.fechaFinal)
+                            val dentroTratamiento =
+                                (inicio == null || !fecha.isBefore(inicio)) &&
+                                        (fin == null || !fecha.isAfter(fin))
+                            val colorDia = when {
+                                !dentroTratamiento -> GrisCalendario
+                                registrosDia.isNotEmpty() -> obtenerColorDia(registrosDia)
+                                diaProgramado(medicamento, fecha, hoy) -> AzulPendiente
+                                else -> GrisCalendario
+                            }
+                            val seleccionado = diaSeleccionado == fecha
 
-                    Text(
-                        text = "✓ Confirmada a las $it",
-                        fontSize = 12.sp,
-                        color = VerdeHistorial
-                    )
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .aspectRatio(1f)
+                                    .padding(3.dp)
+                                    .background(colorDia, CircleShape)
+                                    .then(
+                                        if (seleccionado) {
+                                            Modifier.border(2.dp, TerracotaHistorial, CircleShape)
+                                        } else Modifier
+                                    )
+                                    .clickable { onSeleccionarDia(fecha) },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = numeroDia.toString(),
+                                    color = when (colorDia) {
+                                        GrisCalendario -> Color.DarkGray
+                                        AzulPendiente -> Color(0xFF36566F)
+                                        else -> Color.White
+                                    },
+                                    fontWeight = if (seleccionado) FontWeight.ExtraBold else FontWeight.Normal,
+                                    fontSize = 13.sp
+                                )
+                            }
+                        } else {
+                            Spacer(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .aspectRatio(1f)
+                            )
+                        }
+                    }
                 }
             }
 
-            if (registro.estado == EstadoToma.PENDIENTE) {
+            Spacer(modifier = Modifier.height(15.dp))
+            HorizontalDivider(color = Color(0xFFEAEAEA))
+            Spacer(modifier = Modifier.height(12.dp))
 
-                Spacer(modifier = Modifier.height(12.dp))
+            Text(
+                text = diaSeleccionado?.format(DateTimeFormatter.ofPattern("dd/MM/yyyy"))
+                    ?: "Selecciona un día",
+                fontWeight = FontWeight.Bold,
+                fontSize = 16.sp,
+                color = AzulTextoFecha
+            )
+            Spacer(modifier = Modifier.height(10.dp))
 
-                Button(
-                    onClick = onConfirmar,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(43.dp),
-                    shape = RoundedCornerShape(13.dp),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = TerracotaHistorial
-                    )
-                ) {
+            if (diaSeleccionado == null) {
+                Text(
+                    text = "Selecciona un día del calendario para consultar sus dosis.",
+                    color = Color.Gray,
+                    fontSize = 13.sp
+                )
+            } else {
+                val fechaFueraTratamiento =
+                    convertirFechaMedicamento(medicamento.fechaInicio)?.let {
+                        diaSeleccionado.isBefore(it)
+                    } == true || convertirFechaMedicamento(medicamento.fechaFinal)?.let {
+                        diaSeleccionado.isAfter(it)
+                    } == true
+                val registrosDelDia = if (fechaFueraTratamiento) emptyList() else registros.filter {
+                    convertirFechaRegistro(it.fecha) == diaSeleccionado
+                }.sortedBy { Tomas.parsearHora(it.horaProgramada) ?: LocalTime.MIN }
 
+                if (fechaFueraTratamiento) {
                     Text(
-                        text = "Ya tomé mi medicamento",
+                        text = "Este día está fuera del tratamiento.",
+                        color = Color.Gray,
                         fontSize = 13.sp
                     )
+                } else if (registrosDelDia.isEmpty()) {
+                    Text(
+                        text = "No hay dosis registradas para este día.",
+                        color = Color.Gray,
+                        fontSize = 13.sp
+                    )
+                } else {
+                    registrosDelDia.forEach { registro ->
+                        val (simbolo, descripcion, color) = when (registro.estado) {
+                            "TOMADA" -> Triple("✓", "Tomada", VerdeCalendario)
+                            "OMITIDA" -> Triple("✕", "Omitida", RojoCalendario)
+                            else -> Triple("◷", "Pendiente", AzulPendiente)
+                        }
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 6.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = registro.horaProgramada,
+                                fontSize = 14.sp,
+                                color = TextoHistorial
+                            )
+                            Text(
+                                text = "$simbolo $descripcion",
+                                color = color,
+                                fontWeight = FontWeight.SemiBold,
+                                fontSize = 14.sp
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -1344,7 +854,8 @@ private fun TarjetaRegistro(
 @Composable
 private fun LeyendaColor(
     color: Color,
-    texto: String
+    texto: String,
+    colorTexto: Color
 ) {
 
     Row(
@@ -1364,8 +875,9 @@ private fun LeyendaColor(
 
         Text(
             text = texto,
+            modifier = Modifier.weight(1f),
             fontSize = 12.sp,
-            color = Color.DarkGray
+            color = colorTexto
         )
     }
 }
@@ -1421,36 +933,30 @@ private fun convertirFechaMedicamento(
 }
 
 // CONVERTIR FECHA DEL REGISTRO
-private fun convertirFechaRegistro(
-    fecha: String
-): LocalDate? {
-
+private fun convertirFechaRegistro(fecha: String): LocalDate? {
+    // Fecha normalizada actual: yyyy-MM-dd. Se admite dd/MM/yyyy para datos antiguos.
     return try {
-        LocalDate.parse(fecha)
-    } catch (e: Exception) {
-        null
+        LocalDate.parse(fecha, DateTimeFormatter.ISO_LOCAL_DATE)
+    } catch (_: Exception) {
+        try {
+            LocalDate.parse(fecha, DateTimeFormatter.ofPattern("dd/MM/yyyy"))
+        } catch (_: Exception) {
+            null
+        }
     }
 }
 
-// ¿Este día futuro tiene tomas programadas para el medicamento?
+private fun formatearFechaRegistro(fecha: String): String {
+    val fechaParseada = convertirFechaRegistro(fecha) ?: return fecha
+    return fechaParseada.format(DateTimeFormatter.ofPattern("dd/MM/yyyy"))
+}
+
+// ¿Este día tiene al menos una toma válida del tratamiento?
 private fun diaProgramado(
     medicamento: Medicamento?,
     fecha: LocalDate,
     hoy: LocalDate
 ): Boolean {
     if (medicamento == null || fecha.isBefore(hoy)) return false
-
-    val inicio = convertirFechaMedicamento(medicamento.fechaInicio) ?: return false
-    val fin = convertirFechaMedicamento(medicamento.fechaFinal) ?: return false
-    if (fecha.isBefore(inicio) || fecha.isAfter(fin)) return false
-
-    val nombres = listOf(
-        "lunes", "martes", "miércoles", "jueves",
-        "viernes", "sábado", "domingo"
-    )
-    val diasMedicamento = medicamento.diasSemana
-        .split(",")
-        .map { it.trim().lowercase() }
-
-    return nombres[fecha.dayOfWeek.value - 1] in diasMedicamento
+    return Tomas.tomasDelDia(medicamento, fecha).isNotEmpty()
 }

@@ -27,6 +27,9 @@ class AccionReceiver : BroadcastReceiver() {
         val dosis = intent.getStringExtra(AlarmaReceiver.EXTRA_DOSIS) ?: ""
         val codigo = intent.getIntExtra(AlarmaReceiver.EXTRA_ID, 0)
         val medId = intent.getIntExtra(AlarmaReceiver.EXTRA_MED_ID, 0)
+        val fecha = intent.getStringExtra(AlarmaReceiver.EXTRA_FECHA)
+            ?.takeIf { it.isNotBlank() }
+            ?: LocalDate.now().format(DateTimeFormatter.ISO_LOCAL_DATE)
         val hora = intent.getStringExtra(AlarmaReceiver.EXTRA_HORA) ?: ""
         val minutos = intent.getIntExtra(AlarmaReceiver.EXTRA_MINUTOS, 10)
         val estilo = intent.getStringExtra(AlarmaReceiver.EXTRA_ESTILO) ?: "ALARMA"
@@ -36,15 +39,25 @@ class AccionReceiver : BroadcastReceiver() {
 
         when (intent.action) {
             ACCION_TOMADA -> {
-                Toast.makeText(context, "¡Listo! Tomaste tu medicina", Toast.LENGTH_LONG).show()
+                Toast.makeText(
+                    context,
+                    "¡Listo! Tomaste tu medicina",
+                    Toast.LENGTH_LONG
+                ).show()
 
-                if (medId != 0 && hora.isNotBlank()) {
-                    val pendingResult = goAsync()
+                if (medId > 0 && hora.isNotBlank()) {
+                    val resultadoPendiente = goAsync()
                     CoroutineScope(Dispatchers.IO).launch {
                         try {
-                            marcarTomada(context, medId, nombre, hora)
+                            marcarTomada(
+                                context = context.applicationContext,
+                                medId = medId,
+                                nombre = nombre,
+                                fecha = fecha,
+                                hora = hora
+                            )
                         } finally {
-                            pendingResult.finish()
+                            resultadoPendiente.finish()
                         }
                     }
                 }
@@ -58,8 +71,16 @@ class AccionReceiver : BroadcastReceiver() {
                 ).show()
 
                 AlarmaScheduler.posponer(
-                    context, nombre, dosis, medId, hora, codigo, minutos, estilo,
-                    pospuestas + 1
+                    context = context,
+                    nombre = nombre,
+                    dosis = dosis,
+                    medicamentoId = medId,
+                    fechaProgramada = fecha,
+                    horaProgramada = hora,
+                    codigo = codigo,
+                    minutos = minutos,
+                    estilo = estilo,
+                    pospuestas = pospuestas + 1
                 )
             }
         }
@@ -69,26 +90,37 @@ class AccionReceiver : BroadcastReceiver() {
         context: Context,
         medId: Int,
         nombre: String,
+        fecha: String,
         hora: String
     ) {
-        val dao = AppDatabase.obtener(context.applicationContext).medicamentoDao()
-        val fechaISO = LocalDate.now().format(DateTimeFormatter.ISO_LOCAL_DATE)
-        val ahora = LocalTime.now().format(DateTimeFormatter.ofPattern("hh:mm a", Locale.US))
+        val dao = AppDatabase.obtener(context).medicamentoDao()
+        val ahora = LocalTime.now().format(
+            DateTimeFormatter.ofPattern("hh:mm a", Locale.US)
+        )
 
-        val existente = dao.buscarRegistro(medId, fechaISO, hora)
+        val existente = dao.buscarRegistro(
+            medicamentoId = medId,
+            fecha = fecha,
+            horaProgramada = hora
+        )
+
         if (existente == null) {
             dao.insertarRegistro(
                 RegistroToma(
                     medicamentoId = medId,
                     medicamentoNombre = nombre,
-                    fecha = fechaISO,
+                    fecha = fecha,
                     horaProgramada = hora,
                     estado = "TOMADA",
                     horaConfirmacion = ahora
                 )
             )
         } else {
-            dao.actualizarEstado(existente.id, "TOMADA", ahora)
+            dao.actualizarEstado(
+                id = existente.id,
+                estado = "TOMADA",
+                horaConfirmacion = ahora
+            )
         }
     }
 }

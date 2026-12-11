@@ -18,7 +18,13 @@ import android.os.Looper
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
-import com.example.pastiya.MainActivity
+import com.example.pastiya.data.AppDatabase
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.time.LocalDate
+import java.time.format.DateTimeFormatter
 import java.util.concurrent.atomic.AtomicBoolean
 
 class AlarmaReceiver : BroadcastReceiver() {
@@ -30,14 +36,13 @@ class AlarmaReceiver : BroadcastReceiver() {
         const val EXTRA_NOMBRE = "extra_nombre"
         const val EXTRA_DOSIS = "extra_dosis"
         const val EXTRA_ID = "extra_id"
-
         const val EXTRA_ESTILO = "extra_estilo"
         const val EXTRA_MED_ID = "extra_med_id"
+        const val EXTRA_FECHA = "extra_fecha"
         const val EXTRA_HORA = "extra_hora"
         const val EXTRA_MINUTOS = "extra_minutos"
         const val EXTRA_POSPUESTAS = "extra_pospuestas"
         const val MAX_POSPUESTAS = 3
-
     }
 
     @SuppressLint("MissingPermission")
@@ -47,25 +52,100 @@ class AlarmaReceiver : BroadcastReceiver() {
         val idNotificacion = intent.getIntExtra(EXTRA_ID, 0)
         val estilo = intent.getStringExtra(EXTRA_ESTILO) ?: "ALARMA"
         val medId = intent.getIntExtra(EXTRA_MED_ID, 0)
+        val fecha = intent.getStringExtra(EXTRA_FECHA)
+            ?.takeIf { it.isNotBlank() }
+            ?: LocalDate.now().format(DateTimeFormatter.ISO_LOCAL_DATE)
         val hora = intent.getStringExtra(EXTRA_HORA) ?: ""
         val minutos = intent.getIntExtra(EXTRA_MINUTOS, 10)
         val pospuestas = intent.getIntExtra(EXTRA_POSPUESTAS, 0)
 
         crearCanales(context)
 
+        val resultadoPendiente = goAsync()
+        val finalizado = AtomicBoolean(false)
+        fun finalizarUnaVez() {
+            if (finalizado.compareAndSet(false, true)) {
+                resultadoPendiente.finish()
+            }
+        }
+
+        // Evita que el receptor quede activo si falla la consulta o el TTS.
+        Handler(Looper.getMainLooper()).postDelayed(
+            { finalizarUnaVez() },
+            9000
+        )
+
+        CoroutineScope(Dispatchers.IO).launch {
+            val yaTomada = try {
+                if (medId <= 0 || hora.isBlank()) {
+                    false
+                } else {
+                    val dao = AppDatabase.obtener(context.applicationContext)
+                        .medicamentoDao()
+                    dao.buscarRegistro(medId, fecha, hora)?.estado == "TOMADA"
+                }
+            } catch (_: Exception) {
+                // Si la base de datos falla, se muestra el aviso para no perder
+                // una alarma legítima por una consulta temporalmente fallida.
+                false
+            }
+
+            if (yaTomada) {
+                NotificationManagerCompat.from(context).cancel(idNotificacion)
+                finalizarUnaVez()
+                return@launch
+            }
+
+            withContext(Dispatchers.Main) {
+                try {
+                    mostrarAviso(
+                        context = context,
+                        nombre = nombre,
+                        dosis = dosis,
+                        idNotificacion = idNotificacion,
+                        estilo = estilo,
+                        medId = medId,
+                        fecha = fecha,
+                        hora = hora,
+                        minutos = minutos,
+                        pospuestas = pospuestas
+                    ) {
+                        finalizarUnaVez()
+                    }
+                } catch (_: Exception) {
+                    finalizarUnaVez()
+                }
+            }
+        }
+    }
+
+    @SuppressLint("MissingPermission")
+    private fun mostrarAviso(
+        context: Context,
+        nombre: String,
+        dosis: String,
+        idNotificacion: Int,
+        estilo: String,
+        medId: Int,
+        fecha: String,
+        hora: String,
+        minutos: Int,
+        pospuestas: Int,
+        alTerminar: () -> Unit
+    ) {
         val canal = when (estilo) {
             "VOZ" -> CANAL_VOZ
             "VIBRACION" -> CANAL_VIBRACION
             else -> CANAL_ID
         }
 
-        // Pantalla grande de recordatorio (también salta sobre el bloqueo)
         val intentAlarma = Intent(context, AlarmaActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
             putExtra(EXTRA_NOMBRE, nombre)
             putExtra(EXTRA_DOSIS, dosis)
             putExtra(EXTRA_ID, idNotificacion)
             putExtra(EXTRA_MED_ID, medId)
+            putExtra(EXTRA_FECHA, fecha)
             putExtra(EXTRA_HORA, hora)
             putExtra(EXTRA_MINUTOS, minutos)
             putExtra(EXTRA_ESTILO, estilo)
@@ -78,14 +158,14 @@ class AlarmaReceiver : BroadcastReceiver() {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
-        // Botones de la notificación
         fun accion(codigoAccion: String, sufijo: Int): PendingIntent {
-            val i = Intent(context, AccionReceiver::class.java).apply {
+            val accionIntent = Intent(context, AccionReceiver::class.java).apply {
                 action = codigoAccion
                 putExtra(EXTRA_NOMBRE, nombre)
                 putExtra(EXTRA_DOSIS, dosis)
                 putExtra(EXTRA_ID, idNotificacion)
                 putExtra(EXTRA_MED_ID, medId)
+                putExtra(EXTRA_FECHA, fecha)
                 putExtra(EXTRA_HORA, hora)
                 putExtra(EXTRA_ESTILO, estilo)
                 putExtra(EXTRA_MINUTOS, minutos)
@@ -94,12 +174,11 @@ class AlarmaReceiver : BroadcastReceiver() {
             return PendingIntent.getBroadcast(
                 context,
                 idNotificacion * 10 + sufijo,
-                i,
+                accionIntent,
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
             )
         }
 
-        // Lo que se ve con el celular bloqueado: sin nombre del medicamento
         val versionPublica = NotificationCompat.Builder(context, canal)
             .setSmallIcon(android.R.drawable.ic_dialog_info)
             .setContentTitle("Es hora de tu recordatorio")
@@ -118,7 +197,6 @@ class AlarmaReceiver : BroadcastReceiver() {
             .setAutoCancel(true)
             .addAction(0, "Ya la tomé", accion(AccionReceiver.ACCION_TOMADA, 1))
 
-        // Después de 3 pospuestas ya no se puede posponer más
         if (pospuestas < MAX_POSPUESTAS) {
             constructor.addAction(
                 0,
@@ -127,8 +205,6 @@ class AlarmaReceiver : BroadcastReceiver() {
             )
         }
 
-        val notificacion = constructor.build()
-
         val permisoOk = Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
                 ContextCompat.checkSelfPermission(
                     context,
@@ -136,25 +212,18 @@ class AlarmaReceiver : BroadcastReceiver() {
                 ) == PackageManager.PERMISSION_GRANTED
 
         if (permisoOk) {
-            NotificationManagerCompat.from(context).notify(idNotificacion, notificacion)
+            NotificationManagerCompat.from(context)
+                .notify(idNotificacion, constructor.build())
         }
 
         if (estilo == "VOZ") {
-            // goAsync mantiene vivo el receptor mientras Pasti habla
-            val pendiente = goAsync()
-            val yaTermino = AtomicBoolean(false)
-            val terminar = {
-                if (yaTermino.compareAndSet(false, true)) pendiente.finish()
-            }
-
-            // Seguro: si algo falla, se cierra solo a los 9 segundos
-            Handler(Looper.getMainLooper()).postDelayed({ terminar() }, 9000)
-
             PastiVoz.decir(
                 context,
                 "Hola, soy Pasti. Es hora de tu medicina: $nombre",
-                terminar
+                alTerminar
             )
+        } else {
+            alTerminar()
         }
     }
 
@@ -162,8 +231,6 @@ class AlarmaReceiver : BroadcastReceiver() {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
 
         val manager = context.getSystemService(NotificationManager::class.java)
-
-        // 1) Alarma: suena como alarma y vibra
         val sonido = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)
         val atributos = AudioAttributes.Builder()
             .setUsage(AudioAttributes.USAGE_ALARM)
@@ -182,7 +249,6 @@ class AlarmaReceiver : BroadcastReceiver() {
             lockscreenVisibility = Notification.VISIBILITY_PRIVATE
         }
 
-        // 2) Voz de Pasti: sin sonido propio, la voz la pone PastiVoz
         val canalVoz = NotificationChannel(
             CANAL_VOZ,
             "Voz de Pasti",
@@ -195,7 +261,6 @@ class AlarmaReceiver : BroadcastReceiver() {
             lockscreenVisibility = Notification.VISIBILITY_PRIVATE
         }
 
-        // 3) Solo vibración
         val canalVibracion = NotificationChannel(
             CANAL_VIBRACION,
             "Solo vibración",

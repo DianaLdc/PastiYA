@@ -28,6 +28,11 @@ interface MedicamentoDao {
     @Query("DELETE FROM medicamentos WHERE id = :id")
     suspend fun eliminarPorId(id: Int)
 
+    // Al borrar una medicina se quitan sus tomas pendientes futuras,
+    // pero se conservan las TOMADA y OMITIDA para el historial.
+    @Query("DELETE FROM registros_tomas WHERE medicamentoId = :medicamentoId AND estado = 'PENDIENTE'")
+    suspend fun eliminarRegistrosPendientesDeMedicamento(medicamentoId: Int)
+
     @Query("DELETE FROM medicamentos")
     suspend fun eliminarTodos()
 

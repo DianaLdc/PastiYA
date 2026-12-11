@@ -16,7 +16,7 @@ data class RegistroToma(
     // aunque posteriormente se elimine el medicamento del botiquín.
     val medicamentoNombre: String,
 
-    // Fecha de la toma: dd/MM/yyyy.
+    // Fecha de registro normalizada: yyyy-MM-dd. La pantalla también lee datos antiguos dd/MM/yyyy.
     val fecha: String,
 
     // Hora programada: por ejemplo, "08:00 AM".

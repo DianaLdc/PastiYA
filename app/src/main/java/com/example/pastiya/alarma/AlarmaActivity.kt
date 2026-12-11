@@ -150,6 +150,8 @@ class AlarmaActivity : ComponentActivity(), TextToSpeech.OnInitListener {
         val dosis = intent.getStringExtra(AlarmaReceiver.EXTRA_DOSIS) ?: ""
         val codigo = intent.getIntExtra(AlarmaReceiver.EXTRA_ID, 0)
         val medId = intent.getIntExtra(AlarmaReceiver.EXTRA_MED_ID, 0)
+        val fecha = intent.getStringExtra(AlarmaReceiver.EXTRA_FECHA)
+            ?: java.time.LocalDate.now().toString()
         val hora = intent.getStringExtra(AlarmaReceiver.EXTRA_HORA) ?: ""
         val minutos = intent.getIntExtra(AlarmaReceiver.EXTRA_MINUTOS, 10)
         val estilo = intent.getStringExtra(AlarmaReceiver.EXTRA_ESTILO) ?: "ALARMA"
@@ -167,6 +169,7 @@ class AlarmaActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                     putExtra(AlarmaReceiver.EXTRA_DOSIS, dosis)
                     putExtra(AlarmaReceiver.EXTRA_ID, codigo)
                     putExtra(AlarmaReceiver.EXTRA_MED_ID, medId)
+                    putExtra(AlarmaReceiver.EXTRA_FECHA, fecha)
                     putExtra(AlarmaReceiver.EXTRA_HORA, hora)
                     putExtra(AlarmaReceiver.EXTRA_MINUTOS, minutosElegidos)
                     putExtra(AlarmaReceiver.EXTRA_ESTILO, estilo)

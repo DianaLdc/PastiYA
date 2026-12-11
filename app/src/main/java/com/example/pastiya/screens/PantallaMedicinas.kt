@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -22,6 +23,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FloatingActionButton
@@ -40,15 +43,27 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import android.widget.Toast
 import com.example.pastiya.data.Medicamento
 import com.example.pastiya.data.MedicamentoDao
+import com.example.pastiya.data.RegistroToma
+import com.example.pastiya.data.Tomas
 import kotlinx.coroutines.launch
 import androidx.activity.compose.BackHandler
 import androidx.compose.ui.platform.LocalContext
 import com.example.pastiya.alarma.AlarmaScheduler
 import java.time.LocalDate
+import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
 private val FondoMedicinas = Color(0xFFFAF4F4)
+private val FondoTarjetaMedicinas = Color(0xFFF1F5F5)
+private val BordeTarjetaMedicinas = Color(0xFFC9D8DA)
+private val FondoHorarioMedicinas = Color(0xFFDCE8EA)
+private val TextoNombreTarjetaMedicinas = Color(0xFF31545B)
+private val TextoHorarioMedicinas = Color(0xFF42656C)
+private val FondoIconoTarjetaMedicinas = Color(0xFFE2ECEE)
+private val TextoIconoTarjetaMedicinas = Color(0xFF42656C)
+private val TextoInfoTarjetaMedicinas = Color(0xFF657579)
 private val TerracotaMedicinas = Color(0xFFB85F4B)
 private val TextoMedicinas = Color(0xFF453A38)
 private val TextoSecundarioMedicinas = Color(0xFF746663)
@@ -77,6 +92,39 @@ fun PantallaMedicinas(
     }
 
     val medicamentos by dao.listar().collectAsState(initial = emptyList())
+    val registros by dao.listarRegistros().collectAsState(initial = emptyList())
+
+    var mostrarTerminadas by remember { mutableStateOf(false) }
+    val hoy = LocalDate.now()
+    val medicamentosDelFiltro = medicamentos.filter { medicamento ->
+        val fechaFinal = Tomas.parsearFecha(medicamento.fechaFinal)
+        if (mostrarTerminadas) {
+            fechaFinal != null && fechaFinal.isBefore(hoy)
+        } else {
+            fechaFinal == null || !fechaFinal.isBefore(hoy)
+        }
+    }
+
+    // Las activas se ordenan por próxima toma real; Tomas incluye "Cada X horas".
+    val ahora = LocalDateTime.now()
+    val medicamentosOrdenados = medicamentosDelFiltro
+        .map { medicamento ->
+            medicamento to proximaTomaPendiente(
+                medicamento = medicamento,
+                registros = registros,
+                ahora = ahora
+            )
+        }
+        .sortedWith(if (mostrarTerminadas) {
+            compareBy<Pair<Medicamento, LocalDateTime?>> {
+                Tomas.parsearFecha(it.first.fechaFinal) ?: LocalDate.MIN
+            }.reversed().thenBy { it.first.nombre.lowercase() }
+        } else {
+            compareBy<Pair<Medicamento, LocalDateTime?>> {
+                it.second ?: LocalDateTime.MAX
+            }.thenBy { it.first.nombre.lowercase() }
+        })
+        .map { it.first }
 
     // Botón atrás: cierra primero lo más interno (formulario, edición o detalle)
     BackHandler(
@@ -206,6 +254,32 @@ fun PantallaMedicinas(
                 },
                 onEditar = {
                     medicamentoEditando = medicamentoSeleccionado
+                },
+                onEliminar = {
+                    val medicamentoAEliminar = medicamentoSeleccionado
+                    if (medicamentoAEliminar != null) {
+                        scope.launch {
+                            try {
+                                // Primero cancelar las alarmas ligadas a la medicina.
+                                AlarmaScheduler.cancelarDeMedicamento(
+                                    context,
+                                    medicamentoAEliminar
+                                )
+                                // Quitar solo pendientes; conservar tomas del historial.
+                                dao.eliminarRegistrosPendientesDeMedicamento(
+                                    medicamentoAEliminar.id
+                                )
+                                dao.eliminarPorId(medicamentoAEliminar.id)
+                                medicamentoSeleccionado = null
+                            } catch (_: Exception) {
+                                Toast.makeText(
+                                    context,
+                                    "No se pudo eliminar el medicamento. Inténtalo de nuevo.",
+                                    Toast.LENGTH_LONG
+                                ).show()
+                            }
+                        }
+                    }
                 }
             )
         }
@@ -240,31 +314,31 @@ fun PantallaMedicinas(
                         .fillMaxSize()
                         .background(FondoMedicinas)
                         .padding(innerPadding)
+                        .padding(top = 24.dp)
                 ) {
 
-                    Text(
-                        text = "Mis medicinas",
-                        fontSize = 30.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = TerracotaMedicinas,
-                        modifier = Modifier.padding(
-                            start = 20.dp,
-                            top = 24.dp,
-                            end = 20.dp
-                        )
-                    )
-
-                    Text(
-                        text = "Aquí puedes revisar y agregar tus medicinas.",
-                        fontSize = 17.sp,
-                        color = TextoMedicinas,
-                        modifier = Modifier.padding(
-                            start = 20.dp,
-                            top = 6.dp,
-                            end = 20.dp,
-                            bottom = 18.dp
-                        )
-                    )
+                    if (medicamentos.isNotEmpty()) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 20.dp),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            FiltroMedicinas(
+                                texto = "En tratamiento",
+                                seleccionado = !mostrarTerminadas,
+                                modifier = Modifier.widthIn(min = 130.dp),
+                                onClick = { mostrarTerminadas = false }
+                            )
+                            FiltroMedicinas(
+                                texto = "Terminadas",
+                                seleccionado = mostrarTerminadas,
+                                modifier = Modifier.widthIn(min = 130.dp),
+                                onClick = { mostrarTerminadas = true }
+                            )
+                        }
+                        Spacer(modifier = Modifier.height(12.dp))
+                    }
 
                     if (medicamentos.isEmpty()) {
 
@@ -302,10 +376,30 @@ fun PantallaMedicinas(
                             }
                         }
 
+                    } else if (medicamentosOrdenados.isEmpty()) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(24.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = if (mostrarTerminadas) {
+                                    "Aún no tienes tratamientos terminados."
+                                } else {
+                                    "No tienes medicinas en tratamiento."
+                                },
+                                fontSize = 18.sp,
+                                color = TextoSecundarioMedicinas
+                            )
+                        }
                     } else {
-
                         Text(
-                            text = "Mis medicamentos (${medicamentos.size})",
+                            text = if (mostrarTerminadas) {
+                                "Tratamientos terminados (${medicamentosOrdenados.size})"
+                            } else {
+                                "En tratamiento (${medicamentosOrdenados.size})"
+                            },
                             fontSize = 21.sp,
                             fontWeight = FontWeight.Bold,
                             color = TextoMedicinas,
@@ -325,7 +419,7 @@ fun PantallaMedicinas(
                             ),
                             verticalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
-                            items(medicamentos) { medicamento ->
+                            items(medicamentosOrdenados) { medicamento ->
 
                                 TarjetaMedicamento(
                                     medicamento = medicamento,
@@ -342,6 +436,38 @@ fun PantallaMedicinas(
     }
 }
 
+@Composable
+private fun FiltroMedicinas(
+    texto: String,
+    seleccionado: Boolean,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit
+) {
+    val forma = RoundedCornerShape(14.dp)
+    Box(
+        modifier = modifier
+            .background(
+                color = if (seleccionado) TerracotaMedicinas else Color.White,
+                shape = forma
+            )
+            .border(
+                width = 1.dp,
+                color = if (seleccionado) TerracotaMedicinas else BordeDiasMedicinas,
+                shape = forma
+            )
+            .clickable(onClick = onClick)
+            .padding(horizontal = 8.dp, vertical = 12.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            text = texto,
+            fontSize = 14.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = if (seleccionado) Color.White else TextoSecundarioMedicinas
+        )
+    }
+}
+
 // TARJETA RESUMIDA
 
 @Composable
@@ -352,98 +478,81 @@ private fun TarjetaMedicamento(
     Card(
         modifier = Modifier
             .fillMaxWidth()
+            .border(1.dp, BordeTarjetaMedicinas, RoundedCornerShape(20.dp))
             .clickable { onClick() },
         shape = RoundedCornerShape(20.dp),
         colors = CardDefaults.cardColors(
-            containerColor = Color.White
+            containerColor = FondoTarjetaMedicinas
         ),
         elevation = CardDefaults.cardElevation(
             defaultElevation = 2.dp
         )
     ) {
-        Row(
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(16.dp),
-            verticalAlignment = Alignment.CenterVertically
         ) {
-
-            Box(
-                modifier = Modifier
-                    .size(52.dp)
-                    .background(
-                        IndicadorMedicinas,
-                        CircleShape
-                    ),
-                contentAlignment = Alignment.Center
-            ) {
-                Text(
-                    text = "✚",
-                    fontSize = 25.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = TerracotaMedicinas
-                )
-            }
-
-            Spacer(modifier = Modifier.size(14.dp))
-
-            Column(
-                modifier = Modifier.weight(1f)
-            ) {
-                Text(
-                    text = medicamento.nombre,
-                    fontSize = 19.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = TextoMedicinas
-                )
-
-                Spacer(modifier = Modifier.height(4.dp))
-
-                Text(
-                    text = "${medicamento.dosis} ${medicamento.unidad} · ${medicamento.presentacion}",
-                    fontSize = 14.sp,
-                    color = TextoSecundarioMedicinas
-                )
-
-                Spacer(modifier = Modifier.height(6.dp))
-
-                Text(
-                    text = medicamento.frecuencia,
-                    fontSize = 13.sp,
-                    color = TextoSecundarioMedicinas
-                )
-            }
-
-            Spacer(modifier = Modifier.size(8.dp))
-
-            Column(
-                horizontalAlignment = Alignment.CenterHorizontally
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
             ) {
                 Box(
                     modifier = Modifier
-                        .background(
-                            IndicadorMedicinas,
-                            RoundedCornerShape(12.dp)
-                        )
-                        .padding(
-                            horizontal = 10.dp,
-                            vertical = 8.dp
-                        )
+                        .size(52.dp)
+                        .background(FondoIconoTarjetaMedicinas, CircleShape),
+                    contentAlignment = Alignment.Center
                 ) {
                     Text(
-                        text = medicamento.horario,
-                        fontSize = 15.sp,
+                        text = "✚",
+                        fontSize = 25.sp,
                         fontWeight = FontWeight.Bold,
-                        color = TerracotaMedicinas
+                        color = TextoIconoTarjetaMedicinas
                     )
                 }
 
-                Spacer(modifier = Modifier.height(4.dp))
+                Spacer(modifier = Modifier.size(14.dp))
 
+                Column {
+                    Text(
+                        text = medicamento.nombre,
+                        fontSize = 19.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = TextoNombreTarjetaMedicinas
+                    )
+
+                    Spacer(modifier = Modifier.height(4.dp))
+
+                    Text(
+                        text = "${medicamento.dosis} ${medicamento.unidad} · ${medicamento.presentacion}",
+                        fontSize = 14.sp,
+                        color = TextoInfoTarjetaMedicinas
+                    )
+
+                    Spacer(modifier = Modifier.height(6.dp))
+
+                    Text(
+                        text = medicamento.frecuencia,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = TextoInfoTarjetaMedicinas
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(12.dp))
+
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(FondoHorarioMedicinas, RoundedCornerShape(12.dp))
+                    .padding(horizontal = 12.dp, vertical = 10.dp)
+            ) {
                 Text(
-                    text = "Horario",
-                    fontSize = 11.sp,
-                    color = TextoSecundarioMedicinas
+                    text = medicamento.horario,
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = TextoHorarioMedicinas
                 )
             }
         }
@@ -456,8 +565,11 @@ private fun TarjetaMedicamento(
 private fun PantallaDetalleMedicamento(
     medicamento: Medicamento,
     onVolver: () -> Unit,
-    onEditar: () -> Unit
+    onEditar: () -> Unit,
+    onEliminar: () -> Unit
 ) {
+    var mostrarConfirmacionEliminar by remember { mutableStateOf(false) }
+
     Scaffold(
         containerColor = FondoMedicinas
     ) { innerPadding ->
@@ -590,6 +702,26 @@ private fun PantallaDetalleMedicamento(
             Spacer(modifier = Modifier.height(12.dp))
 
             Button(
+                onClick = { mostrarConfirmacionEliminar = true },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(56.dp),
+                shape = RoundedCornerShape(16.dp),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = Color(0xFFB04444),
+                    contentColor = Color.White
+                )
+            ) {
+                Text(
+                    text = "Eliminar medicamento",
+                    fontSize = 17.sp,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+
+            Spacer(modifier = Modifier.height(12.dp))
+
+            Button(
                 onClick = onVolver,
                 modifier = Modifier
                     .fillMaxWidth()
@@ -609,6 +741,37 @@ private fun PantallaDetalleMedicamento(
 
             Spacer(modifier = Modifier.height(16.dp))
         }
+    }
+
+    if (mostrarConfirmacionEliminar) {
+        AlertDialog(
+            onDismissRequest = { mostrarConfirmacionEliminar = false },
+            title = { Text("¿Eliminar ${medicamento.nombre}?") },
+            text = {
+                Text(
+                    "Se cancelarán sus alarmas y se quitarán las tomas pendientes. " +
+                            "Las tomas ya registradas se conservarán en el historial."
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        mostrarConfirmacionEliminar = false
+                        onEliminar()
+                    }
+                ) {
+                    Text("Eliminar", color = Color(0xFFB04444))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { mostrarConfirmacionEliminar = false }) {
+                    Text("Cancelar", color = TerracotaMedicinas)
+                }
+            },
+            containerColor = Color.White,
+            titleContentColor = TextoMedicinas,
+            textContentColor = TextoSecundarioMedicinas
+        )
     }
 }
 
@@ -756,4 +919,43 @@ private fun FilaDetalle(
             color = TextoMedicinas
         )
     }
+}
+
+
+// Devuelve la siguiente toma futura que todavía no está marcada como TOMADA.
+// Busca hasta ocho fechas desde el inicio efectivo del tratamiento: suficiente
+// para encontrar cualquier día de la semana programado, incluso si inicia después.
+private fun proximaTomaPendiente(
+    medicamento: Medicamento,
+    registros: List<RegistroToma>,
+    ahora: LocalDateTime
+): LocalDateTime? {
+    val inicioTratamiento = Tomas.parsearFecha(medicamento.fechaInicio) ?: return null
+    val finTratamiento = Tomas.parsearFecha(medicamento.fechaFinal) ?: return null
+    val hoy = ahora.toLocalDate()
+    val primerDia = if (inicioTratamiento.isAfter(hoy)) inicioTratamiento else hoy
+    if (primerDia.isAfter(finTratamiento)) return null
+
+    for (desplazamiento in 0..7) {
+        val fecha = primerDia.plusDays(desplazamiento.toLong())
+        if (fecha.isAfter(finTratamiento)) break
+
+        val fechaISO = fecha.format(DateTimeFormatter.ISO_LOCAL_DATE)
+        for (hora in Tomas.tomasDelDia(medicamento, fecha)) {
+            val momento = LocalDateTime.of(fecha, hora)
+            if (!momento.isAfter(ahora)) continue
+
+            val horaTexto = Tomas.textoHora(hora)
+            val yaConfirmada = registros.any { registro ->
+                registro.medicamentoId == medicamento.id &&
+                        registro.fecha == fechaISO &&
+                        registro.horaProgramada == horaTexto &&
+                        registro.estado == "TOMADA"
+            }
+            if (!yaConfirmada) return momento
+        }
+    }
+
+    // Sin toma pendiente cercana (tratamiento terminado o sin horario válido): al final.
+    return null
 }
