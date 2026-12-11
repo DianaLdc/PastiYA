@@ -44,6 +44,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import android.widget.Toast
+import com.example.pastiya.data.EstadoTratamiento
 import com.example.pastiya.data.Medicamento
 import com.example.pastiya.data.MedicamentoDao
 import com.example.pastiya.data.Tomas
@@ -52,6 +53,7 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.ui.platform.LocalContext
 import com.example.pastiya.alarma.AlarmaScheduler
 import java.time.LocalDate
+import java.time.LocalDateTime
 import java.time.LocalTime
 import java.time.format.DateTimeFormatter
 private val FondoMedicinas = Color(0xFFFAF4F4)
@@ -91,15 +93,14 @@ fun PantallaMedicinas(
     }
 
     val medicamentos by dao.listar().collectAsState(initial = emptyList())
+    val registrosTomas by dao.listarRegistros().collectAsState(initial = emptyList())
     var mostrarTerminadas by remember { mutableStateOf(false) }
-    val hoy = LocalDate.now()
+    val ahora = LocalDateTime.now()
+    val estadoTerminadoPorId = remember(medicamentos, registrosTomas, ahora) {
+        EstadoTratamiento.clasificar(medicamentos, registrosTomas, ahora)
+    }
     val medicamentosDelFiltro = medicamentos.filter { medicamento ->
-        val fechaFinal = Tomas.parsearFecha(medicamento.fechaFinal)
-        if (mostrarTerminadas) {
-            fechaFinal != null && fechaFinal.isBefore(hoy)
-        } else {
-            fechaFinal == null || !fechaFinal.isBefore(hoy)
-        }
+        estadoTerminadoPorId[medicamento.id] == mostrarTerminadas
     }
 
     // En tratamiento: orden estable por la primera hora escrita en el horario.

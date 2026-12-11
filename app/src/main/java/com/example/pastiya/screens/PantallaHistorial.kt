@@ -17,12 +17,14 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.pastiya.data.EstadoTratamiento
 import com.example.pastiya.data.Medicamento
 import com.example.pastiya.data.RegistroToma as RegistroTomaDB
 import com.example.pastiya.data.Tomas
 import java.util.Locale
 import java.time.LocalDate
 import java.time.DayOfWeek
+import java.time.LocalDateTime
 import java.time.temporal.TemporalAdjusters
 import java.time.YearMonth
 import java.time.format.DateTimeFormatter
@@ -82,19 +84,17 @@ fun PantallaHistorial(
     var mostrarSelectorActivos by remember { mutableStateOf(false) }
     var mostrarSelectorTerminados by remember { mutableStateOf(false) }
 
-    // FECHA ACTUAL
-    val hoy = LocalDate.now()
-
-    // TRATAMIENTOS ACTIVOS
-    val medicamentosActivos = medicamentos.filter {
-        val fechaFin = convertirFechaMedicamento(it.fechaFinal)
-        fechaFin == null || !fechaFin.isBefore(hoy)
+    // El mismo criterio compartido con Medicinas determina los tratamientos.
+    val ahora = LocalDateTime.now()
+    val hoy = ahora.toLocalDate()
+    val estadoTerminadoPorId = remember(medicamentos, registrosCalendario, ahora) {
+        EstadoTratamiento.clasificar(medicamentos, registrosCalendario, ahora)
     }
-
-    // TRATAMIENTOS TERMINADOS
-    val medicamentosTerminados = medicamentos.filter {
-        val fechaFin = convertirFechaMedicamento(it.fechaFinal)
-        fechaFin != null && fechaFin.isBefore(hoy)
+    val medicamentosActivos = medicamentos.filter { medicamento ->
+        estadoTerminadoPorId[medicamento.id] != true
+    }
+    val medicamentosTerminados = medicamentos.filter { medicamento ->
+        estadoTerminadoPorId[medicamento.id] == true
     }
 
     var medicamentoActivoSeleccionado by remember(medicamentosActivos) {
@@ -114,10 +114,58 @@ fun PantallaHistorial(
     // También se excluyen tomas futuras que pertenezcan a semanas posteriores.
     val inicioSemana = hoy.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
     val finSemana = inicioSemana.plusDays(6)
+    val registrosSemana = remember(
+        registros,
+        registrosCalendario,
+        medicamentos,
+        inicioSemana,
+        ahora
+    ) {
+        val registrados = registros.filter { registro ->
+            val fecha = convertirFechaRegistro(registro.fecha)
+            fecha != null && !fecha.isBefore(inicioSemana) && !fecha.isAfter(finSemana)
+        }
 
-    val registrosSemana = registros.filter { registro ->
-        val fecha = convertirFechaRegistro(registro.fecha)
-        fecha != null && !fecha.isBefore(inicioSemana) && !fecha.isAfter(finSemana)
+        // La pantalla puede abrirse antes de que WorkManager termine de crear
+        // los registros de un medicamento recién agregado. Calculamos aquí solo
+        // las dosis de la semana que todavía no tienen fila en Room.
+        val clavesRegistradas = registrosCalendario.mapNotNull { registro ->
+            val fecha = convertirFechaRegistro(registro.fecha) ?: return@mapNotNull null
+            val hora = Tomas.parsearHora(registro.horaProgramada) ?: return@mapNotNull null
+            Triple(registro.medicamentoId, fecha, hora)
+        }.toSet()
+
+        val faltantes = buildList {
+            var idVirtual = -1L
+            medicamentos.forEach { medicamento ->
+                for (desplazamiento in 0..6) {
+                    val fecha = inicioSemana.plusDays(desplazamiento.toLong())
+                    Tomas.tomasDelDia(medicamento, fecha).forEach { hora ->
+                        val clave = Triple(medicamento.id, fecha, hora)
+                        if (clave !in clavesRegistradas) {
+                            val estado = if (
+                                LocalDateTime.of(fecha, hora).isBefore(ahora)
+                            ) {
+                                EstadoToma.OMITIDA
+                            } else {
+                                EstadoToma.PENDIENTE
+                            }
+                            add(
+                                RegistroToma(
+                                    id = idVirtual--,
+                                    medicamento = medicamento.nombre,
+                                    fecha = fecha.format(DateTimeFormatter.ISO_LOCAL_DATE),
+                                    horaProgramada = Tomas.textoHora(hora),
+                                    estado = estado
+                                )
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        registrados + faltantes
     }
 
     val tomadas = registrosSemana.count {
@@ -295,7 +343,7 @@ fun PantallaHistorial(
 
                         Spacer(modifier = Modifier.height(20.dp))
 
-                        GraficoSemanal(registros = registros)
+                        GraficoSemanal(registros = registrosSemana)
                     }
                 }
             }
@@ -667,6 +715,7 @@ private fun CalendarioTratamiento(
     onSeleccionarDia: (LocalDate) -> Unit
 ) {
     val localeEspanol = Locale("es", "PE")
+    val ahora = LocalDateTime.now()
     Card(
         modifier = Modifier.fillMaxWidth(),
         colors = CardDefaults.cardColors(containerColor = Color.White),
@@ -723,18 +772,24 @@ private fun CalendarioTratamiento(
                         val numeroDia = indice - espaciosIniciales + 1
                         if (numeroDia in 1..totalDias) {
                             val fecha = mesActual.atDay(numeroDia)
-                            val registrosDia = registros.filter {
-                                convertirFechaRegistro(it.fecha) == fecha
-                            }
                             val inicio = convertirFechaMedicamento(medicamento.fechaInicio)
                             val fin = convertirFechaMedicamento(medicamento.fechaFinal)
                             val dentroTratamiento =
                                 (inicio == null || !fecha.isBefore(inicio)) &&
                                         (fin == null || !fecha.isAfter(fin))
+                            val registrosDia = if (dentroTratamiento) {
+                                registrosDelDiaConFaltantes(
+                                    medicamento = medicamento,
+                                    fecha = fecha,
+                                    registros = registros,
+                                    ahora = ahora
+                                )
+                            } else {
+                                emptyList()
+                            }
                             val colorDia = when {
                                 !dentroTratamiento -> GrisCalendario
                                 registrosDia.isNotEmpty() -> obtenerColorDia(registrosDia)
-                                diaProgramado(medicamento, fecha, hoy) -> AzulPendiente
                                 else -> GrisCalendario
                             }
                             val seleccionado = diaSeleccionado == fecha
@@ -801,9 +856,16 @@ private fun CalendarioTratamiento(
                     } == true || convertirFechaMedicamento(medicamento.fechaFinal)?.let {
                         diaSeleccionado.isAfter(it)
                     } == true
-                val registrosDelDia = if (fechaFueraTratamiento) emptyList() else registros.filter {
-                    convertirFechaRegistro(it.fecha) == diaSeleccionado
-                }.sortedBy { Tomas.parsearHora(it.horaProgramada) ?: LocalTime.MIN }
+                val registrosDelDia = if (fechaFueraTratamiento) {
+                    emptyList()
+                } else {
+                    registrosDelDiaConFaltantes(
+                        medicamento = medicamento,
+                        fecha = diaSeleccionado,
+                        registros = registros,
+                        ahora = ahora
+                    )
+                }
 
                 if (fechaFueraTratamiento) {
                     Text(
@@ -848,6 +910,43 @@ private fun CalendarioTratamiento(
             }
         }
     }
+}
+
+// Completa con el horario las dosis del día que aún no tienen fila en Room.
+// Así el detalle coincide con los días que el calendario marca como pendientes.
+private fun registrosDelDiaConFaltantes(
+    medicamento: Medicamento,
+    fecha: LocalDate,
+    registros: List<RegistroTomaDB>,
+    ahora: LocalDateTime
+): List<RegistroTomaDB> {
+    val registrosExistentes = registros.filter {
+        convertirFechaRegistro(it.fecha) == fecha
+    }
+    val horasConRegistro = registrosExistentes.mapNotNull {
+        Tomas.parsearHora(it.horaProgramada)
+    }.toSet()
+
+    val registrosCalculados = Tomas.tomasDelDia(medicamento, fecha)
+        .filterNot { hora -> hora in horasConRegistro }
+        .map { hora ->
+            val estado = if (LocalDateTime.of(fecha, hora).isBefore(ahora)) {
+                "OMITIDA"
+            } else {
+                "PENDIENTE"
+            }
+
+            RegistroTomaDB(
+                medicamentoId = medicamento.id,
+                medicamentoNombre = medicamento.nombre,
+                fecha = fecha.format(DateTimeFormatter.ISO_LOCAL_DATE),
+                horaProgramada = Tomas.textoHora(hora),
+                estado = estado
+            )
+        }
+
+    return (registrosExistentes + registrosCalculados)
+        .sortedBy { Tomas.parsearHora(it.horaProgramada) ?: LocalTime.MIN }
 }
 
 // LEYENDA DEL CALENDARIO
@@ -949,14 +1048,4 @@ private fun convertirFechaRegistro(fecha: String): LocalDate? {
 private fun formatearFechaRegistro(fecha: String): String {
     val fechaParseada = convertirFechaRegistro(fecha) ?: return fecha
     return fechaParseada.format(DateTimeFormatter.ofPattern("dd/MM/yyyy"))
-}
-
-// ¿Este día tiene al menos una toma válida del tratamiento?
-private fun diaProgramado(
-    medicamento: Medicamento?,
-    fecha: LocalDate,
-    hoy: LocalDate
-): Boolean {
-    if (medicamento == null || fecha.isBefore(hoy)) return false
-    return Tomas.tomasDelDia(medicamento, fecha).isNotEmpty()
 }

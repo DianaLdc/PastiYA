@@ -124,9 +124,22 @@ class MainActivity : ComponentActivity() {
                 val medicamentos by dao.listar()
                     .collectAsState(initial = emptyList())
                 // Cada vez que cambie la lista de medicinas, se programan
-                // las alarmas que faltan para hoy.
+                // las alarmas y se generan de inmediato sus registros de dosis.
                 LaunchedEffect(medicamentos) {
                     AlarmaScheduler.programarHoy(this@MainActivity, medicamentos)
+
+                    if (medicamentos.isNotEmpty()) {
+                        val sincronizacionPorCambio =
+                            OneTimeWorkRequestBuilder<SincronizarDosisWorker>()
+                                .build()
+
+                        WorkManager.getInstance(applicationContext)
+                            .enqueueUniqueWork(
+                                "sincronizar_dosis_cambio_medicamentos",
+                                ExistingWorkPolicy.REPLACE,
+                                sincronizacionPorCambio
+                            )
+                    }
                 }
 
                 val registrosBD by dao.listarRegistros()
