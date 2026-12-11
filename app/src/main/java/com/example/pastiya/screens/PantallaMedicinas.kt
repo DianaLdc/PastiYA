@@ -46,24 +46,23 @@ import androidx.compose.ui.unit.sp
 import android.widget.Toast
 import com.example.pastiya.data.Medicamento
 import com.example.pastiya.data.MedicamentoDao
-import com.example.pastiya.data.RegistroToma
 import com.example.pastiya.data.Tomas
 import kotlinx.coroutines.launch
 import androidx.activity.compose.BackHandler
 import androidx.compose.ui.platform.LocalContext
 import com.example.pastiya.alarma.AlarmaScheduler
 import java.time.LocalDate
-import java.time.LocalDateTime
+import java.time.LocalTime
 import java.time.format.DateTimeFormatter
 private val FondoMedicinas = Color(0xFFFAF4F4)
-private val FondoTarjetaMedicinas = Color(0xFFF1F5F5)
-private val BordeTarjetaMedicinas = Color(0xFFC9D8DA)
-private val FondoHorarioMedicinas = Color(0xFFDCE8EA)
-private val TextoNombreTarjetaMedicinas = Color(0xFF31545B)
-private val TextoHorarioMedicinas = Color(0xFF42656C)
-private val FondoIconoTarjetaMedicinas = Color(0xFFE2ECEE)
-private val TextoIconoTarjetaMedicinas = Color(0xFF42656C)
-private val TextoInfoTarjetaMedicinas = Color(0xFF657579)
+private val FondoTarjetaMedicinas = Color(0xFFFFFCFA)
+private val BordeTarjetaMedicinas = Color(0xFFE4D7CF)
+private val FondoHorarioMedicinas = Color(0xFFF1E9E3)
+private val TextoNombreTarjetaMedicinas = Color(0xFF3F322E)
+private val TextoHorarioMedicinas = Color(0xFF8B5145)
+private val FondoIconoTarjetaMedicinas = Color(0xFFEFE4DE)
+private val TextoIconoTarjetaMedicinas = Color(0xFFA45E4B)
+private val TextoInfoTarjetaMedicinas = Color(0xFF706663)
 private val TerracotaMedicinas = Color(0xFFB85F4B)
 private val TextoMedicinas = Color(0xFF453A38)
 private val TextoSecundarioMedicinas = Color(0xFF746663)
@@ -92,8 +91,6 @@ fun PantallaMedicinas(
     }
 
     val medicamentos by dao.listar().collectAsState(initial = emptyList())
-    val registros by dao.listarRegistros().collectAsState(initial = emptyList())
-
     var mostrarTerminadas by remember { mutableStateOf(false) }
     val hoy = LocalDate.now()
     val medicamentosDelFiltro = medicamentos.filter { medicamento ->
@@ -105,26 +102,20 @@ fun PantallaMedicinas(
         }
     }
 
-    // Las activas se ordenan por próxima toma real; Tomas incluye "Cada X horas".
-    val ahora = LocalDateTime.now()
-    val medicamentosOrdenados = medicamentosDelFiltro
-        .map { medicamento ->
-            medicamento to proximaTomaPendiente(
-                medicamento = medicamento,
-                registros = registros,
-                ahora = ahora
-            )
-        }
-        .sortedWith(if (mostrarTerminadas) {
-            compareBy<Pair<Medicamento, LocalDateTime?>> {
-                Tomas.parsearFecha(it.first.fechaFinal) ?: LocalDate.MIN
-            }.reversed().thenBy { it.first.nombre.lowercase() }
-        } else {
-            compareBy<Pair<Medicamento, LocalDateTime?>> {
-                it.second ?: LocalDateTime.MAX
-            }.thenBy { it.first.nombre.lowercase() }
-        })
-        .map { it.first }
+    // En tratamiento: orden estable por la primera hora escrita en el horario.
+    // Terminadas: las que finalizaron más recientemente aparecen primero.
+    val medicamentosOrdenados = if (mostrarTerminadas) {
+        medicamentosDelFiltro.sortedWith(
+            compareBy<Medicamento> {
+                Tomas.parsearFecha(it.fechaFinal) ?: LocalDate.MIN
+            }.reversed().thenBy { it.nombre.lowercase() }
+        )
+    } else {
+        medicamentosDelFiltro.sortedWith(
+            compareBy<Medicamento> { primeraHoraProgramada(it) }
+                .thenBy { it.nombre.lowercase() }
+        )
+    }
 
     // Botón atrás: cierra primero lo más interno (formulario, edición o detalle)
     BackHandler(
@@ -922,40 +913,12 @@ private fun FilaDetalle(
 }
 
 
-// Devuelve la siguiente toma futura que todavía no está marcada como TOMADA.
-// Busca hasta ocho fechas desde el inicio efectivo del tratamiento: suficiente
-// para encontrar cualquier día de la semana programado, incluso si inicia después.
-private fun proximaTomaPendiente(
-    medicamento: Medicamento,
-    registros: List<RegistroToma>,
-    ahora: LocalDateTime
-): LocalDateTime? {
-    val inicioTratamiento = Tomas.parsearFecha(medicamento.fechaInicio) ?: return null
-    val finTratamiento = Tomas.parsearFecha(medicamento.fechaFinal) ?: return null
-    val hoy = ahora.toLocalDate()
-    val primerDia = if (inicioTratamiento.isAfter(hoy)) inicioTratamiento else hoy
-    if (primerDia.isAfter(finTratamiento)) return null
-
-    for (desplazamiento in 0..7) {
-        val fecha = primerDia.plusDays(desplazamiento.toLong())
-        if (fecha.isAfter(finTratamiento)) break
-
-        val fechaISO = fecha.format(DateTimeFormatter.ISO_LOCAL_DATE)
-        for (hora in Tomas.tomasDelDia(medicamento, fecha)) {
-            val momento = LocalDateTime.of(fecha, hora)
-            if (!momento.isAfter(ahora)) continue
-
-            val horaTexto = Tomas.textoHora(hora)
-            val yaConfirmada = registros.any { registro ->
-                registro.medicamentoId == medicamento.id &&
-                        registro.fecha == fechaISO &&
-                        registro.horaProgramada == horaTexto &&
-                        registro.estado == "TOMADA"
-            }
-            if (!yaConfirmada) return momento
-        }
-    }
-
-    // Sin toma pendiente cercana (tratamiento terminado o sin horario válido): al final.
-    return null
-}
+// Obtiene la primera hora configurada del día como LocalTime, no como texto.
+// Así, por ejemplo, 08:00 AM queda antes de 04:00 PM y un horario múltiple
+// se ordena por su toma más temprana (por ejemplo, 06:00 AM antes de 06:00 PM).
+private fun primeraHoraProgramada(medicamento: Medicamento): LocalTime =
+    medicamento.horario
+        .split(",")
+        .mapNotNull { Tomas.parsearHora(it) }
+        .minOrNull()
+        ?: LocalTime.MAX
