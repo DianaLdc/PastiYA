@@ -106,10 +106,25 @@ class MainActivity : ComponentActivity() {
             "pastiya",
             MODE_PRIVATE
         )
-        // Permiso de notificaciones (Android 13 o superior)
-        val pedirNotificaciones = registerForActivityResult(
+        // Permiso del micrófono (para decir "ya la tomé")
+        val pedirMicrofono = registerForActivityResult(
             ActivityResultContracts.RequestPermission()
         ) { }
+
+        val faltaMicrofono = ContextCompat.checkSelfPermission(
+            this,
+            Manifest.permission.RECORD_AUDIO
+        ) != PackageManager.PERMISSION_GRANTED
+
+        // Permiso de notificaciones (Android 13 o superior)
+        // El micrófono se pide después, para que no salgan dos ventanas a la vez
+        val pedirNotificaciones = registerForActivityResult(
+            ActivityResultContracts.RequestPermission()
+        ) {
+            if (faltaMicrofono) {
+                pedirMicrofono.launch(Manifest.permission.RECORD_AUDIO)
+            }
+        }
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
             ContextCompat.checkSelfPermission(
@@ -118,6 +133,8 @@ class MainActivity : ComponentActivity() {
             ) != PackageManager.PERMISSION_GRANTED
         ) {
             pedirNotificaciones.launch(Manifest.permission.POST_NOTIFICATIONS)
+        } else if (faltaMicrofono) {
+            pedirMicrofono.launch(Manifest.permission.RECORD_AUDIO)
         }
 
         // Permiso de alarmas exactas (solo Android 12 y 12L lo piden)

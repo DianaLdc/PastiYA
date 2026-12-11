@@ -12,7 +12,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         Medicamento::class,
         RegistroToma::class
     ],
-    version = 4,
+    version = 5,
     exportSchema = false
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -57,6 +57,18 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+
+        // Migración de la versión 4 a la versión 5.
+        // Agrega los minutos de posponer; los medicamentos existentes quedan en 10.
+        private val MIGRATION_4_5 = object : Migration(4, 5) {
+
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "ALTER TABLE `medicamentos` ADD COLUMN `minutosPosponer` INTEGER NOT NULL DEFAULT 10"
+                )
+            }
+        }
+
         fun obtener(context: Context): AppDatabase =
             instancia ?: synchronized(this) {
 
@@ -65,7 +77,7 @@ abstract class AppDatabase : RoomDatabase() {
                     AppDatabase::class.java,
                     "pastiya.db"
                 )
-                    .addMigrations(MIGRATION_2_3, MIGRATION_3_4)
+                    .addMigrations(MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
                     .fallbackToDestructiveMigration()
                     .build()
                     .also { instancia = it }

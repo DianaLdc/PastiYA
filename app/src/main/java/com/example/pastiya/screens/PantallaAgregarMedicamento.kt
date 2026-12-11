@@ -128,7 +128,7 @@ fun PantallaAgregarMedicamento(
     medicamentoInicial: Medicamento? = null,
     onGuardar: (
         String, String, String, String, String,
-        String, Int, String, String, List<String>, String
+        String, Int, String, String, List<String>, String, Int
     ) -> Unit
 ) {
     val contexto = LocalContext.current
@@ -200,6 +200,10 @@ fun PantallaAgregarMedicamento(
 
     var estiloAviso by remember {
         mutableStateOf(medicamentoInicial?.estiloAviso ?: "ALARMA")
+    }
+
+    var minutosPosponer by remember {
+        mutableStateOf(medicamentoInicial?.minutosPosponer ?: 10)
     }
 
     val diasSeleccionados = remember {
@@ -419,7 +423,8 @@ fun PantallaAgregarMedicamento(
             frecuencia,
             horarios.take(numeroHorarios).joinToString(", ") { textoHorario(it) },
             dias,
-            estiloAviso
+            estiloAviso,
+            minutosPosponer
         )
     }
 
@@ -598,6 +603,46 @@ fun PantallaAgregarMedicamento(
                     seleccionada = estiloAviso == "VIBRACION",
                     alElegir = { estiloAviso = "VIBRACION" }
                 )
+
+                Spacer(Modifier.height(14.dp))
+                Text(
+                    "Si pospongo, avisar de nuevo en:",
+                    color = TextoAgregar,
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.SemiBold
+                )
+                Spacer(Modifier.height(8.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    listOf(5, 10, 15).forEach { minutos ->
+                        val elegido = minutosPosponer == minutos
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(52.dp)
+                                .background(
+                                    if (elegido) TerracotaAgregar else Color.White,
+                                    RoundedCornerShape(14.dp)
+                                )
+                                .border(
+                                    1.dp,
+                                    if (elegido) TerracotaAgregar else BordeAgregar,
+                                    RoundedCornerShape(14.dp)
+                                )
+                                .clickable { minutosPosponer = minutos },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                "$minutos min",
+                                color = if (elegido) Color.White else TerracotaAgregar,
+                                fontSize = 17.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                    }
+                }
             }
 
             Spacer(Modifier.height(16.dp))

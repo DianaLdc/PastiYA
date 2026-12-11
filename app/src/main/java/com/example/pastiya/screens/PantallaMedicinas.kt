@@ -111,7 +111,8 @@ fun PantallaMedicinas(
                         frecuencia,
                         horario,
                         diasSemana,
-                        estiloAviso ->
+                        estiloAviso,
+                        minutosPosponer ->
 
                     val medicamento = Medicamento(
                         nombre = nombre,
@@ -124,7 +125,8 @@ fun PantallaMedicinas(
                         frecuencia = frecuencia,
                         horario = horario,
                         diasSemana = diasSemana.joinToString(","),
-                        estiloAviso = estiloAviso
+                        estiloAviso = estiloAviso,
+                        minutosPosponer = minutosPosponer
                     )
 
                     scope.launch {
@@ -158,7 +160,8 @@ fun PantallaMedicinas(
                         frecuencia,
                         horario,
                         diasSemana,          // <- coma que faltaba
-                        estiloAviso ->
+                        estiloAviso,
+                        minutosPosponer ->
 
                     val actualizado = original.copy(
                         nombre = nombre,
@@ -171,7 +174,8 @@ fun PantallaMedicinas(
                         frecuencia = frecuencia,
                         horario = horario,
                         diasSemana = diasSemana.joinToString(","),   // <- coma nueva
-                        estiloAviso = estiloAviso                    // <- línea nueva
+                        estiloAviso = estiloAviso,
+                        minutosPosponer = minutosPosponer
                     )
 
                     scope.launch {

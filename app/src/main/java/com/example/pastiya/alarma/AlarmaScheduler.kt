@@ -78,7 +78,8 @@ object AlarmaScheduler {
                     dosis = "${med.dosis} ${med.unidad}",
                     estilo = med.estiloAviso,
                     medicamentoId = med.id,
-                    horaProgramada = horario
+                    horaProgramada = horario,
+                    minutosPosponer = med.minutosPosponer
                 )
             }
         }
@@ -98,7 +99,8 @@ object AlarmaScheduler {
             dosis = "1 pastilla",
             estilo = "VOZ",
             medicamentoId = 0,
-            horaProgramada = ""
+            horaProgramada = "",
+            minutosPosponer = 1
         )
     }
 
@@ -111,7 +113,8 @@ object AlarmaScheduler {
         horaProgramada: String,
         codigo: Int,
         minutos: Int,
-        estilo: String = "ALARMA"
+        estilo: String = "ALARMA",
+        pospuestas: Int = 0
     ) {
         val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
         if (!puedeProgramar(alarmManager)) return
@@ -125,7 +128,9 @@ object AlarmaScheduler {
             dosis = dosis,
             medicamentoId = medicamentoId,
             horaProgramada = horaProgramada,
-            estilo = estilo
+            estilo = estilo,
+            minutosPosponer = minutos,
+            pospuestas = pospuestas
         )
     }
 
@@ -157,7 +162,9 @@ object AlarmaScheduler {
         dosis: String,
         medicamentoId: Int,
         horaProgramada: String,
-        estilo: String = "ALARMA"
+        estilo: String = "ALARMA",
+        minutosPosponer: Int = 10,
+        pospuestas: Int = 0
     ) {
         val intent = Intent(context, AlarmaReceiver::class.java).apply {
             putExtra(AlarmaReceiver.EXTRA_NOMBRE, nombre)
@@ -166,6 +173,8 @@ object AlarmaScheduler {
             putExtra(AlarmaReceiver.EXTRA_ESTILO, estilo)
             putExtra(AlarmaReceiver.EXTRA_MED_ID, medicamentoId)
             putExtra(AlarmaReceiver.EXTRA_HORA, horaProgramada)
+            putExtra(AlarmaReceiver.EXTRA_MINUTOS, minutosPosponer)
+            putExtra(AlarmaReceiver.EXTRA_POSPUESTAS, pospuestas)
         }
 
         val pendingIntent = PendingIntent.getBroadcast(

@@ -20,7 +20,6 @@ class AccionReceiver : BroadcastReceiver() {
     companion object {
         const val ACCION_TOMADA = "com.example.pastiya.ACCION_TOMADA"
         const val ACCION_POSPONER = "com.example.pastiya.ACCION_POSPONER"
-        const val MINUTOS_POSPONER = 10
     }
 
     override fun onReceive(context: Context, intent: Intent) {
@@ -29,6 +28,9 @@ class AccionReceiver : BroadcastReceiver() {
         val codigo = intent.getIntExtra(AlarmaReceiver.EXTRA_ID, 0)
         val medId = intent.getIntExtra(AlarmaReceiver.EXTRA_MED_ID, 0)
         val hora = intent.getStringExtra(AlarmaReceiver.EXTRA_HORA) ?: ""
+        val minutos = intent.getIntExtra(AlarmaReceiver.EXTRA_MINUTOS, 10)
+        val estilo = intent.getStringExtra(AlarmaReceiver.EXTRA_ESTILO) ?: "ALARMA"
+        val pospuestas = intent.getIntExtra(AlarmaReceiver.EXTRA_POSPUESTAS, 0)
 
         NotificationManagerCompat.from(context).cancel(codigo)
 
@@ -51,12 +53,13 @@ class AccionReceiver : BroadcastReceiver() {
             ACCION_POSPONER -> {
                 Toast.makeText(
                     context,
-                    "Te aviso de nuevo en $MINUTOS_POSPONER minutos",
+                    "Te aviso de nuevo en $minutos minutos",
                     Toast.LENGTH_LONG
                 ).show()
 
                 AlarmaScheduler.posponer(
-                    context, nombre, dosis, medId, hora, codigo, MINUTOS_POSPONER
+                    context, nombre, dosis, medId, hora, codigo, minutos, estilo,
+                    pospuestas + 1
                 )
             }
         }
