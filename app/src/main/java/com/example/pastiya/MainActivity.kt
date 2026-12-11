@@ -50,18 +50,14 @@ import java.time.LocalTime
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 import java.util.concurrent.TimeUnit
-import android.Manifest
 import android.app.AlarmManager
 import android.content.Context
 import android.content.Intent
-import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.LaunchedEffect
 import androidx.activity.compose.BackHandler
-import androidx.core.content.ContextCompat
 import com.example.pastiya.alarma.AlarmaScheduler
 
 private val FondoPasti = Color(0xFFFAF4F4)
@@ -106,37 +102,6 @@ class MainActivity : ComponentActivity() {
             "pastiya",
             MODE_PRIVATE
         )
-        // Permiso del micrófono (para decir "ya la tomé")
-        val pedirMicrofono = registerForActivityResult(
-            ActivityResultContracts.RequestPermission()
-        ) { }
-
-        val faltaMicrofono = ContextCompat.checkSelfPermission(
-            this,
-            Manifest.permission.RECORD_AUDIO
-        ) != PackageManager.PERMISSION_GRANTED
-
-        // Permiso de notificaciones (Android 13 o superior)
-        // El micrófono se pide después, para que no salgan dos ventanas a la vez
-        val pedirNotificaciones = registerForActivityResult(
-            ActivityResultContracts.RequestPermission()
-        ) {
-            if (faltaMicrofono) {
-                pedirMicrofono.launch(Manifest.permission.RECORD_AUDIO)
-            }
-        }
-
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-            ContextCompat.checkSelfPermission(
-                this,
-                Manifest.permission.POST_NOTIFICATIONS
-            ) != PackageManager.PERMISSION_GRANTED
-        ) {
-            pedirNotificaciones.launch(Manifest.permission.POST_NOTIFICATIONS)
-        } else if (faltaMicrofono) {
-            pedirMicrofono.launch(Manifest.permission.RECORD_AUDIO)
-        }
-
         // Permiso de alarmas exactas (solo Android 12 y 12L lo piden)
         val alarmManager = getSystemService(Context.ALARM_SERVICE) as AlarmManager
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
