@@ -46,15 +46,16 @@ object Tomas {
         val fin = parsearFecha(medicamento.fechaFinal) ?: return emptyList()
         if (fecha.isBefore(inicio) || fecha.isAfter(fin)) return emptyList()
 
-        val dias = medicamento.diasSemana.split(",").map { it.trim().lowercase() }
-        if (nombresDias[fecha.dayOfWeek.value - 1] !in dias) return emptyList()
-
         val escritas = medicamento.horario.split(",").mapNotNull { parsearHora(it) }
         if (escritas.isEmpty()) return emptyList()
 
         // Una, dos o tres veces al día: se usan las horas que escribió la persona.
         val intervalo = intervaloEnHoras(medicamento.frecuencia)
-            ?: return escritas.distinct().sorted()
+        if (intervalo == null) {
+            val dias = medicamento.diasSemana.split(",").map { it.trim().lowercase() }
+            if (nombresDias[fecha.dayOfWeek.value - 1] !in dias) return emptyList()
+            return escritas.distinct().sorted()
+        }
 
         // Cada X horas: la hora escrita es la primera toma y las demás se repiten
         // cada X horas. Como 4, 6, 8 y 12 dividen 24 exacto, el patrón es el mismo

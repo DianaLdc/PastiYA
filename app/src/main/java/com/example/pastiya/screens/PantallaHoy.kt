@@ -26,6 +26,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -44,6 +45,7 @@ import java.util.Locale
 import com.example.pastiya.data.Tomas
 import java.time.LocalDate
 import java.time.LocalTime
+import kotlinx.coroutines.delay
 
 private val FondoHoy = Color(0xFFFAF4F4)
 private val TerracotaHoy = Color(0xFFB85F4B)
@@ -83,6 +85,15 @@ fun PantallaHoy(
 
     val hoy = LocalDate.now()
 
+    // Mantiene la hora actual al día mientras Hoy permanece abierto, para que
+    // el botón se habilite al entrar en la ventana de 30 minutos.
+    val horaActual by produceState(initialValue = LocalTime.now()) {
+        while (true) {
+            value = LocalTime.now()
+            delay(15_000L)
+        }
+    }
+
     val fechaISO = hoy.toString()
 
     val dosisHoy = medicamentos
@@ -112,6 +123,10 @@ fun PantallaHoy(
     }
 
     val proximaToma = dosisPendientes.firstOrNull()
+    val puedeConfirmarToma = proximaToma?.let { toma ->
+        val horaProgramada = Tomas.parsearHora(toma.hora)
+        horaProgramada != null && !horaActual.isBefore(horaProgramada.minusMinutes(30))
+    } ?: false
 
     Column(
         modifier = Modifier
@@ -180,7 +195,7 @@ fun PantallaHoy(
                         text = "Próxima toma",
                         fontSize = 26.sp,
                         fontWeight = FontWeight.Bold,
-                        color = TextoHoy
+                        color = TerracotaHoy
                     )
 
                     Spacer(modifier = Modifier.height(12.dp))
@@ -235,13 +250,16 @@ fun PantallaHoy(
                                     proximaToma.hora
                                 )
                             },
+                            enabled = puedeConfirmarToma,
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .height(64.dp),
                             shape = RoundedCornerShape(18.dp),
                             colors = ButtonDefaults.buttonColors(
                                 containerColor = TerracotaHoy,
-                                contentColor = Color.White
+                                contentColor = Color.White,
+                                disabledContainerColor = Color(0xFFE5D9D6),
+                                disabledContentColor = TextoSecundarioHoy
                             )
                         ) {
 
@@ -249,6 +267,15 @@ fun PantallaHoy(
                                 text = "Ya la tomé",
                                 fontSize = 22.sp,
                                 fontWeight = FontWeight.Bold
+                            )
+                        }
+
+                        if (!puedeConfirmarToma) {
+                            Spacer(modifier = Modifier.height(8.dp))
+                            Text(
+                                text = "Podrás marcarla como tomada desde 30 minutos antes de la hora indicada.",
+                                fontSize = 14.sp,
+                                color = TextoSecundarioHoy
                             )
                         }
                     }

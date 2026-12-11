@@ -32,6 +32,7 @@ import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.ExistingWorkPolicy
 import com.example.pastiya.data.AppDatabase
 import com.example.pastiya.data.RegistroToma as RegistroTomaDB
+import com.example.pastiya.data.Tomas
 import com.example.pastiya.screens.EstadoToma
 import com.example.pastiya.screens.RegistroToma as RegistroTomaUI
 import com.example.pastiya.screens.PantallaBienvenida
@@ -308,6 +309,19 @@ class MainActivity : ComponentActivity() {
                             onConfirmarToma = { medicamentoId, horaProgramada ->
 
                                 scope.launch {
+
+                                    val horaProgramadaLocal =
+                                        Tomas.parsearHora(horaProgramada)
+                                            ?: return@launch
+
+                                    // Defensa adicional: aunque la pantalla no se haya
+                                    // actualizado aún, no guardar la toma más de 30 min
+                                    // antes de su horario.
+                                    if (
+                                        LocalTime.now().isBefore(
+                                            horaProgramadaLocal.minusMinutes(30)
+                                        )
+                                    ) return@launch
 
                                     val fecha = LocalDate.now().format(
                                         DateTimeFormatter.ISO_LOCAL_DATE

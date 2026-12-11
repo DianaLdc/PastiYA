@@ -58,6 +58,7 @@ import java.time.temporal.ChronoUnit
 import java.util.Calendar
 import java.util.Locale
 import com.example.pastiya.data.Medicamento
+import com.example.pastiya.data.Tomas
 import kotlin.math.ceil
 
 private val FondoAgregar = Color(0xFFFAF4F4)
@@ -221,7 +222,7 @@ fun PantallaAgregarMedicamento(
     val frecuencias = listOf(
         "Una vez al día", "Dos veces al día", "Tres veces al día",
         "Cada 4 horas", "Cada 6 horas", "Cada 8 horas",
-        "Cada 12 horas", "Según indicación médica"
+        "Cada 12 horas"
     )
 
     val unidad = when (presentacion) {
@@ -234,21 +235,20 @@ fun PantallaAgregarMedicamento(
         else -> "aplicaciones"
     }
 
+    val frecuenciaPorIntervalo = frecuencia in setOf(
+        "Cada 4 horas", "Cada 6 horas", "Cada 8 horas", "Cada 12 horas"
+    )
+
     val numeroHorarios = when (frecuencia) {
         "Dos veces al día" -> 2
         "Tres veces al día" -> 3
         else -> 1
     }
 
-    fun diasDeToma(): Set<Int> =
-        if (todosLosDias) (0..6).toSet() else diasSeleccionados.toSet()
-
-    fun tomasDiarias(): Int = when (frecuencia) {
-        "Dos veces al día", "Cada 12 horas" -> 2
-        "Tres veces al día", "Cada 8 horas" -> 3
-        "Cada 6 horas" -> 4
-        "Cada 4 horas" -> 6
-        else -> 1
+    fun diasDeToma(): Set<Int> = when {
+        frecuenciaPorIntervalo -> (0..6).toSet()
+        todosLosDias -> (0..6).toSet()
+        else -> diasSeleccionados.toSet()
     }
 
     fun contarDiasConToma(): Int? {
@@ -269,8 +269,48 @@ fun PantallaAgregarMedicamento(
     }
 
     fun calcularDosisNecesarias(): Int? {
-        val diasConToma = contarDiasConToma() ?: return null
-        return ceil(diasConToma * tomasDiarias() * cantidadPorToma).toInt()
+        val inicio = fechaInicio.convertir() ?: return null
+        val final = fechaFinal.convertir() ?: return null
+        if (final.isBefore(inicio) || diasDeToma().isEmpty()) return null
+
+        val horariosTexto = mutableListOf<String>()
+        for (horario in horarios.take(numeroHorarios)) {
+            val hora = horario.hora.toIntOrNull() ?: return null
+            val minuto = if (horario.minuto.isBlank()) {
+                0
+            } else {
+                horario.minuto.toIntOrNull() ?: return null
+            }
+            if (hora !in 1..12 || minuto !in 0..59) return null
+
+            horariosTexto += "${hora.toString().padStart(2, '0')}:" +
+                    "${minuto.toString().padStart(2, '0')} ${horario.periodo}"
+        }
+        if (horariosTexto.size != numeroHorarios) return null
+
+        val medicamentoParaCalculo = Medicamento(
+            id = medicamentoInicial?.id ?: -1,
+            nombre = nombre.ifBlank { "Medicamento" },
+            presentacion = presentacion,
+            dosis = cantidadPorToma.toString(),
+            unidad = unidad,
+            fechaInicio = fechaInicio.texto(),
+            fechaFinal = fechaFinal.texto(),
+            cantidadDisponible = cantidadDisponible,
+            frecuencia = frecuencia,
+            horario = horariosTexto.joinToString(", "),
+            diasSemana = diasDeToma().sorted()
+                .joinToString(",") { DiasNombreAgregar[it] }
+        )
+
+        var unidadesNecesarias = 0.0
+        var fecha = inicio
+        while (!fecha.isAfter(final)) {
+            unidadesNecesarias +=
+                Tomas.tomasDelDia(medicamentoParaCalculo, fecha).size * cantidadPorToma
+            fecha = fecha.plusDays(1)
+        }
+        return ceil(unidadesNecesarias).toInt()
     }
 
     fun horarioValido(horario: HorarioAgregar): Boolean {
@@ -402,7 +442,7 @@ fun PantallaAgregarMedicamento(
 
         guardando = true
 
-        val dias = if (todosLosDias) {
+        val dias = if (frecuenciaPorIntervalo || todosLosDias) {
             DiasNombreAgregar
         } else {
             diasSeleccionados.sorted().map { DiasNombreAgregar[it] }
@@ -648,79 +688,81 @@ fun PantallaAgregarMedicamento(
             Spacer(Modifier.height(16.dp))
 
             SeccionAgregar("Días y horario") {
-                Text("Días de la semana", color = TextoAgregar, fontWeight = FontWeight.SemiBold)
-                Spacer(Modifier.height(8.dp))
+                if (!frecuenciaPorIntervalo) {
+                    Text("Días de la semana", color = TextoAgregar, fontWeight = FontWeight.SemiBold)
+                    Spacer(Modifier.height(8.dp))
 
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    DiasLetraAgregar.forEachIndexed { indice, letra ->
-                        val seleccionado = indice in diasSeleccionados
-                        val forma = RoundedCornerShape(
-                            topStart = 11.dp,
-                            topEnd = 11.dp,
-                            bottomStart = 11.dp,
-                            bottomEnd = 4.dp
-                        )
-
-                        Box(
-                            modifier = Modifier
-                                .weight(1f)
-                                .height(42.dp)
-                                .background(
-                                    if (seleccionado) TerracotaAgregar else Color.White,
-                                    forma
-                                )
-                                .border(
-                                    1.dp,
-                                    if (seleccionado) TerracotaAgregar else BordeAgregar,
-                                    forma
-                                )
-                                .clickable {
-                                    if (seleccionado) diasSeleccionados.remove(indice)
-                                    else diasSeleccionados.add(indice)
-                                    todosLosDias = diasSeleccionados.size == 7
-                                },
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(
-                                letra,
-                                color = if (seleccionado) Color.White else TerracotaAgregar,
-                                fontWeight = FontWeight.Bold
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        DiasLetraAgregar.forEachIndexed { indice, letra ->
+                            val seleccionado = indice in diasSeleccionados
+                            val forma = RoundedCornerShape(
+                                topStart = 11.dp,
+                                topEnd = 11.dp,
+                                bottomStart = 11.dp,
+                                bottomEnd = 4.dp
                             )
+
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(42.dp)
+                                    .background(
+                                        if (seleccionado) TerracotaAgregar else Color.White,
+                                        forma
+                                    )
+                                    .border(
+                                        1.dp,
+                                        if (seleccionado) TerracotaAgregar else BordeAgregar,
+                                        forma
+                                    )
+                                    .clickable {
+                                        if (seleccionado) diasSeleccionados.remove(indice)
+                                        else diasSeleccionados.add(indice)
+                                        todosLosDias = diasSeleccionados.size == 7
+                                    },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    letra,
+                                    color = if (seleccionado) Color.White else TerracotaAgregar,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
                         }
                     }
-                }
 
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable {
-                            todosLosDias = !todosLosDias
-                            diasSeleccionados.clear()
-                            if (todosLosDias) diasSeleccionados.addAll(0..6)
-                        }
-                        .padding(top = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Checkbox(
-                        checked = todosLosDias,
-                        onCheckedChange = { checked ->
-                            todosLosDias = checked
-                            diasSeleccionados.clear()
-                            if (checked) diasSeleccionados.addAll(0..6)
-                        },
-                        colors = CheckboxDefaults.colors(
-                            checkedColor = TerracotaAgregar,
-                            uncheckedColor = TextoSuaveAgregar,
-                            checkmarkColor = Color.White
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable {
+                                todosLosDias = !todosLosDias
+                                diasSeleccionados.clear()
+                                if (todosLosDias) diasSeleccionados.addAll(0..6)
+                            }
+                            .padding(top = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Checkbox(
+                            checked = todosLosDias,
+                            onCheckedChange = { checked ->
+                                todosLosDias = checked
+                                diasSeleccionados.clear()
+                                if (checked) diasSeleccionados.addAll(0..6)
+                            },
+                            colors = CheckboxDefaults.colors(
+                                checkedColor = TerracotaAgregar,
+                                uncheckedColor = TextoSuaveAgregar,
+                                checkmarkColor = Color.White
+                            )
                         )
-                    )
-                    Text("Todos los días", color = TextoAgregar)
-                }
+                        Text("Todos los días", color = TextoAgregar)
+                    }
 
-                Spacer(Modifier.height(10.dp))
+                    Spacer(Modifier.height(10.dp))
+                }
 
                 Box {
                     CampoSelectorAgregar(
@@ -917,11 +959,19 @@ fun PantallaAgregarMedicamento(
                             )
                         }
 
-                        if (frecuencia.startsWith("Cada") || frecuencia == "Según indicación médica") {
+                        if (frecuenciaPorIntervalo) {
                             Spacer(Modifier.height(6.dp))
                             Text(
-                                "Es una estimación: se calcula con ${tomasDiarias()} " +
-                                        if (tomasDiarias() == 1) "toma al día." else "tomas al día.",
+                                "El intervalo comienza a la hora indicada y se repite " +
+                                        "automáticamente todos los días. No depende de los días de la semana.",
+                                color = TextoSuaveAgregar,
+                                fontSize = 12.sp
+                            )
+                        } else if (frecuencia == "Según indicación médica") {
+                            Spacer(Modifier.height(6.dp))
+                            Text(
+                                "Frecuencia guardada de una versión anterior. Se conservará al editar, " +
+                                        "pero ya no está disponible para medicamentos nuevos.",
                                 color = TextoSuaveAgregar,
                                 fontSize = 12.sp
                             )
