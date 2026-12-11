@@ -6,20 +6,12 @@ import android.content.Context
 import android.content.Intent
 import android.os.Build
 import com.example.pastiya.data.Medicamento
+import com.example.pastiya.data.Tomas
 import java.time.LocalDate
 import java.time.LocalDateTime
-import java.time.LocalTime
 import java.time.ZoneId
-import java.time.format.DateTimeFormatter
-import java.util.Locale
 
 object AlarmaScheduler {
-
-    private val formatoFecha = DateTimeFormatter.ofPattern("dd/MM/yyyy")
-    private val formatoHora = DateTimeFormatter.ofPattern("hh:mm a", Locale.US)
-    private val dias = listOf(
-        "lunes", "martes", "miércoles", "jueves", "viernes", "sábado", "domingo"
-    )
 
     private fun puedeProgramar(alarmManager: AlarmManager): Boolean {
         return Build.VERSION.SDK_INT < Build.VERSION_CODES.S ||
@@ -33,35 +25,12 @@ object AlarmaScheduler {
 
         val hoy = LocalDate.now()
         val ahora = LocalDateTime.now()
-        val diaHoy = dias[hoy.dayOfWeek.value - 1]
 
         for (med in medicamentos) {
-            val inicio = try {
-                LocalDate.parse(med.fechaInicio, formatoFecha)
-            } catch (e: Exception) {
-                continue
-            }
-            val fin = try {
-                LocalDate.parse(med.fechaFinal, formatoFecha)
-            } catch (e: Exception) {
-                continue
-            }
-            if (hoy.isBefore(inicio) || hoy.isAfter(fin)) continue
+            // Las horas de hoy salen de Tomas (periodo, días y frecuencia reales)
+            val horas = Tomas.tomasDelDia(med, hoy)
 
-            val diasMed = med.diasSemana.split(",").map { it.trim().lowercase() }
-            if (diaHoy !in diasMed) continue
-
-            val horarios = med.horario.split(",")
-                .map { it.trim() }
-                .filter { it.isNotBlank() }
-
-            for ((indice, horario) in horarios.withIndex()) {
-                val hora = try {
-                    LocalTime.parse(horario, formatoHora)
-                } catch (e: Exception) {
-                    continue
-                }
-
+            for ((indice, hora) in horas.withIndex()) {
                 val momento = LocalDateTime.of(hoy, hora)
                 if (!momento.isAfter(ahora)) continue
 
@@ -78,7 +47,7 @@ object AlarmaScheduler {
                     dosis = "${med.dosis} ${med.unidad}",
                     estilo = med.estiloAviso,
                     medicamentoId = med.id,
-                    horaProgramada = horario,
+                    horaProgramada = Tomas.textoHora(hora),
                     minutosPosponer = med.minutosPosponer
                 )
             }

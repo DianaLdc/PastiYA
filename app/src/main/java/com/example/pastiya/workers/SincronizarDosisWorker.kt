@@ -5,10 +5,10 @@ import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
 import com.example.pastiya.data.AppDatabase
 import com.example.pastiya.data.RegistroToma
+import com.example.pastiya.data.Tomas
 import java.time.LocalDate
 import java.time.LocalTime
 import java.time.format.DateTimeFormatter
-import java.util.Locale
 
 class SincronizarDosisWorker(
     context: Context,
@@ -28,25 +28,6 @@ class SincronizarDosisWorker(
                 DateTimeFormatter.ISO_LOCAL_DATE
             )
 
-            val formatoFecha = DateTimeFormatter.ofPattern("dd/MM/yyyy")
-
-            val formatoHora = DateTimeFormatter.ofPattern(
-                "hh:mm a",
-                Locale.US
-            )
-
-            val dias = listOf(
-                "Lunes",
-                "Martes",
-                "Miércoles",
-                "Jueves",
-                "Viernes",
-                "Sábado",
-                "Domingo"
-            )
-
-            val diaHoy = dias[hoy.dayOfWeek.value - 1]
-
             val medicamentos = dao.listarTodosMedicamentos()
 
             val registrosExistentes =
@@ -54,48 +35,10 @@ class SincronizarDosisWorker(
 
             for (medicamento in medicamentos) {
 
-                val inicio = try {
-                    LocalDate.parse(
-                        medicamento.fechaInicio,
-                        formatoFecha
-                    )
-                } catch (e: Exception) {
-                    continue
-                }
+                // Las horas de hoy salen de Tomas (periodo, días y frecuencia reales)
+                for (horaProgramada in Tomas.tomasDelDia(medicamento, hoy)) {
 
-                val fin = try {
-                    LocalDate.parse(
-                        medicamento.fechaFinal,
-                        formatoFecha
-                    )
-                } catch (e: Exception) {
-                    continue
-                }
-
-                if (hoy.isBefore(inicio) || hoy.isAfter(fin)) {
-                    continue
-                }
-
-                val diasMedicamento = medicamento.diasSemana
-                    .split(",")
-                    .map { it.trim().lowercase() }
-
-                if (diaHoy.lowercase() !in diasMedicamento) {
-                    continue
-                }
-
-                val horarios = medicamento.horario
-                    .split(",")
-                    .map { it.trim() }
-                    .filter { it.isNotBlank() }
-
-                for (horario in horarios) {
-
-                    val horaProgramada = try {
-                        LocalTime.parse(horario, formatoHora)
-                    } catch (e: Exception) {
-                        continue
-                    }
+                    val horario = Tomas.textoHora(horaProgramada)
 
                     val registroExistente = registrosExistentes.firstOrNull {
                         it.medicamentoId == medicamento.id &&

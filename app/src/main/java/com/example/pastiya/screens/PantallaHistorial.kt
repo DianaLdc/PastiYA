@@ -1,4 +1,3 @@
-
 package com.example.pastiya.screens
 
 import androidx.compose.foundation.background
@@ -20,6 +19,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.pastiya.data.Medicamento
 import com.example.pastiya.data.RegistroToma as RegistroTomaDB
+import com.example.pastiya.data.Tomas
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Locale
@@ -27,6 +27,8 @@ import java.time.LocalDate
 import java.time.YearMonth
 import java.time.format.DateTimeFormatter
 import java.time.format.TextStyle
+import java.time.LocalTime
+
 
 // COLORES DEL HISTORIAL
 private val FondoHistorial = Color(0xFFFAF4F4)
@@ -175,7 +177,7 @@ fun PantallaHistorial(
         }
         .sortedWith(
             compareByDescending<RegistroToma> { it.fecha }
-                .thenByDescending { it.horaProgramada }
+                .thenByDescending { Tomas.parsearHora(it.horaProgramada) ?: LocalTime.MIN }
         )
 
     Column(

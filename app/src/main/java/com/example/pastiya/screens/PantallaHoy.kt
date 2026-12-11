@@ -40,6 +40,9 @@ import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
 import java.util.Locale
+import com.example.pastiya.data.Tomas
+import java.time.LocalDate
+import java.time.LocalTime
 
 private val FondoHoy = Color(0xFFFAF4F4)
 private val TerracotaHoy = Color(0xFFB85F4B)
@@ -75,89 +78,31 @@ fun PantallaHoy(
         initial = emptyList()
     )
 
-    val formatoFecha = SimpleDateFormat(
-        "dd/MM/yyyy",
-        Locale.getDefault()
-    )
+    val hoy = LocalDate.now()
 
-    val fechaHoy = formatoFecha.format(Date())
-
-    val fechaISO = SimpleDateFormat(
-        "yyyy-MM-dd",
-        Locale.getDefault()
-    ).format(Date())
-
-    val diaActual = when (
-        Calendar.getInstance().get(Calendar.DAY_OF_WEEK)
-    ) {
-        Calendar.MONDAY -> "Lunes"
-        Calendar.TUESDAY -> "Martes"
-        Calendar.WEDNESDAY -> "Miércoles"
-        Calendar.THURSDAY -> "Jueves"
-        Calendar.FRIDAY -> "Viernes"
-        Calendar.SATURDAY -> "Sábado"
-        else -> "Domingo"
-    }
+    val fechaISO = hoy.toString()
 
     val dosisHoy = medicamentos
-        .filter { medicamento ->
-
-            val inicio = formatoFecha.parse(medicamento.fechaInicio)
-            val fin = formatoFecha.parse(medicamento.fechaFinal)
-            val hoy = formatoFecha.parse(fechaHoy)
-
-            val dentroDelPeriodo =
-                inicio != null &&
-                        fin != null &&
-                        hoy != null &&
-                        !hoy.before(inicio) &&
-                        !hoy.after(fin)
-
-            val dias = medicamento.diasSemana
-                .split(",")
-                .map { it.trim() }
-
-            val correspondeDia =
-                dias.isEmpty() ||
-                        medicamento.diasSemana.isBlank() ||
-                        dias.contains(diaActual)
-
-            dentroDelPeriodo && correspondeDia
-        }
         .flatMap { medicamento ->
 
-            medicamento.horario
-                .split(",")
-                .map { it.trim() }
-                .filter { it.isNotBlank() }
-                .map { hora ->
+            Tomas.tomasDelDiaTexto(medicamento, hoy).map { hora ->
 
-                    val registro = registros.firstOrNull {
-                        it.medicamentoId == medicamento.id &&
-                                it.fecha == fechaISO &&
-                                it.horaProgramada == hora
-                    }
-
-                    DosisHoy(
-                        medicamentoId = medicamento.id,
-                        medicamentoNombre = medicamento.nombre,
-                        dosis = medicamento.dosis,
-                        hora = hora,
-                        estado = registro?.estado ?: "PENDIENTE"
-                    )
+                val registro = registros.firstOrNull {
+                    it.medicamentoId == medicamento.id &&
+                            it.fecha == fechaISO &&
+                            it.horaProgramada == hora
                 }
-        }
-        .sortedBy { dosis ->
-            try {
-                SimpleDateFormat(
-                    "hh:mm a",
-                    Locale.US
-                ).parse(dosis.hora)?.time ?: Long.MAX_VALUE
-            } catch (e: Exception) {
-                Long.MAX_VALUE
+
+                DosisHoy(
+                    medicamentoId = medicamento.id,
+                    medicamentoNombre = medicamento.nombre,
+                    dosis = medicamento.dosis,
+                    hora = hora,
+                    estado = registro?.estado ?: "PENDIENTE"
+                )
             }
         }
-
+        .sortedBy { Tomas.parsearHora(it.hora) ?: LocalTime.MAX }
     // Solo las dosis pendientes pueden aparecer como próxima toma.
     val dosisPendientes = dosisHoy.filter {
         it.estado == "PENDIENTE"
