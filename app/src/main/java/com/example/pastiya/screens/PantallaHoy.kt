@@ -32,6 +32,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.pastiya.R
@@ -62,11 +63,13 @@ private data class DosisHoy(
 fun PantallaHoy(
     dao: MedicamentoDao,
     telefonoContacto: String?,
+    nombreContacto: String?,
     onVerMedicamentos: () -> Unit,
     onVerHistorial: () -> Unit,
     onVerPasti: () -> Unit,
     onConfirmarToma: (Int, String) -> Unit,
-    onRecordarDespues: () -> Unit
+    onRecordarDespues: () -> Unit,
+    onAgregarContacto: () -> Unit
 ) {
     val context = LocalContext.current
 
@@ -256,7 +259,7 @@ fun PantallaHoy(
 
             if (!telefonoContacto.isNullOrBlank()) {
 
-                OutlinedButton(
+                Button(
                     onClick = {
                         val llamada = Intent(
                             Intent.ACTION_DIAL,
@@ -270,15 +273,30 @@ fun PantallaHoy(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(68.dp),
-                    shape = RoundedCornerShape(20.dp)
-                ) {
-
-                    Text(
-                        text = "Llamar a mi contacto",
-                        fontSize = 20.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = TextoHoy
+                    shape = RoundedCornerShape(20.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = TerracotaHoy,
+                        contentColor = Color.White
                     )
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            text = "Llamar a ",
+                            fontSize = 20.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = Color.White
+                        )
+                        Text(
+                            text = nombreContacto
+                                ?.takeIf { it.isNotBlank() }
+                                ?: "mi contacto",
+                            fontSize = 20.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = Color(0xFFFFD7A3),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
                 }
 
             } else {
@@ -291,12 +309,24 @@ fun PantallaHoy(
                     )
                 ) {
 
-                    Text(
-                        text = "Aún no agregaste un contacto de confianza.",
-                        modifier = Modifier.padding(16.dp),
-                        fontSize = 17.sp,
-                        color = TextoSecundarioHoy
-                    )
+                    Column(modifier = Modifier.padding(16.dp)) {
+                        Text(
+                            text = "Aún no agregaste un contacto de confianza.",
+                            fontSize = 17.sp,
+                            color = TextoSecundarioHoy
+                        )
+
+                        Spacer(modifier = Modifier.height(8.dp))
+
+                        TextButton(onClick = onAgregarContacto) {
+                            Text(
+                                text = "Agregar contacto",
+                                fontSize = 16.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = TerracotaHoy
+                            )
+                        }
+                    }
                 }
             }
 

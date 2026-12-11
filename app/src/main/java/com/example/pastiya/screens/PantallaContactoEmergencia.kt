@@ -39,7 +39,8 @@ private val TextoContacto = Color(0xFF453A38)
 
 @Composable
 fun PantallaContactoEmergencia(
-    onGuardar: (String, String) -> Unit
+    onGuardar: (String, String) -> Unit,
+    modoDesdeHoy: Boolean = false
 ) {
     var nombre by remember { mutableStateOf("") }
     var telefono by remember { mutableStateOf("") }
@@ -155,7 +156,7 @@ fun PantallaContactoEmergencia(
             )
         ) {
             Text(
-                text = "Guardar y continuar",
+                text = if (modoDesdeHoy) "Guardar contacto" else "Guardar y continuar",
                 fontSize = 19.sp,
                 fontWeight = FontWeight.Bold
             )
@@ -166,7 +167,7 @@ fun PantallaContactoEmergencia(
             modifier = Modifier.fillMaxWidth()
         ) {
             Text(
-                text = "Lo haré más tarde",
+                text = if (modoDesdeHoy) "Volver a Hoy" else "Lo haré más tarde",
                 fontSize = 17.sp,
                 color = TerracotaContacto
             )

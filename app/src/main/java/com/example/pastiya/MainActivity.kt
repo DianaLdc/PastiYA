@@ -200,12 +200,13 @@ class MainActivity : ComponentActivity() {
                         navegarA("hoy")
                     }
 
-                    // Botón atrás: desde Medicinas, Historial o Pasti vuelve a Hoy.
-                    // Desde Hoy cierra la app, como siempre.
+                    // Botón atrás: desde las secciones o el formulario abierto
+                    // desde Hoy, vuelve a Hoy. Desde Hoy cierra la app.
                     BackHandler(
                         enabled = pantalla == "medicamentos" ||
                                 pantalla == "historial" ||
-                                pantalla == "pasti"
+                                pantalla == "pasti" ||
+                                pantalla == "contacto_posterior"
                     ) {
                         navegarA("hoy")
                     }
@@ -259,12 +260,36 @@ class MainActivity : ComponentActivity() {
                             }
                         )
 
+                        // Agregar un contacto más tarde desde la pantalla Hoy.
+                        "contacto_posterior" -> PantallaContactoEmergencia(
+                            modoDesdeHoy = true,
+                            onGuardar = { nombre, telefono ->
+                                if (
+                                    nombre.isNotBlank() &&
+                                    telefono.length == 9 &&
+                                    telefono.startsWith("9")
+                                ) {
+                                    preferencias.edit()
+                                        .putString("contacto_nombre", nombre.trim())
+                                        .putString("contacto_telefono", telefono.trim())
+                                        .apply()
+                                }
+
+                                navegarA("hoy")
+                            }
+                        )
+
                         // 5. PANTALLA PRINCIPAL: HOY
                         "hoy" -> PantallaHoy(
                             dao = dao,
 
                             telefonoContacto = preferencias.getString(
                                 "contacto_telefono",
+                                null
+                            ),
+
+                            nombreContacto = preferencias.getString(
+                                "contacto_nombre",
                                 null
                             ),
 
@@ -335,6 +360,10 @@ class MainActivity : ComponentActivity() {
 
                             onRecordarDespues = {
                                 // Se implementará después.
+                            },
+
+                            onAgregarContacto = {
+                                navegarA("contacto_posterior")
                             }
                         )
 
