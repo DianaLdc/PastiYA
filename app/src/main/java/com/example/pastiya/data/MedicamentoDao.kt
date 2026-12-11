@@ -97,6 +97,81 @@ interface MedicamentoDao {
         horaConfirmacion: String?
     )
 
+    @Query(
+        """
+        UPDATE registros_tomas
+        SET estado = :estado,
+            horaConfirmacion = :horaConfirmacion,
+            pospuestas = 0,
+            fechaLimiteOmitirMillis = NULL
+        WHERE id = :id
+          AND estado = 'PENDIENTE'
+        """
+    )
+    suspend fun actualizarEstadoSiPendiente(
+        id: Long,
+        estado: String,
+        horaConfirmacion: String?
+    ): Int
+
+    @Query(
+        """
+        UPDATE registros_tomas
+        SET estado = 'TOMADA',
+            horaConfirmacion = :horaConfirmacion,
+            pospuestas = 0,
+            fechaLimiteOmitirMillis = NULL
+        WHERE id = :id
+          AND estado = 'PENDIENTE'
+          AND (fechaLimiteOmitirMillis IS NULL OR fechaLimiteOmitirMillis > :ahoraMillis)
+        """
+    )
+    suspend fun confirmarTomaAntesDelLimite(
+        id: Long,
+        horaConfirmacion: String,
+        ahoraMillis: Long
+    ): Int
+
+    @Query(
+        """
+        UPDATE registros_tomas
+        SET pospuestas = 1,
+            fechaLimiteOmitirMillis = :fechaLimiteOmitirMillis
+        WHERE medicamentoId = :medicamentoId
+          AND fecha = :fecha
+          AND horaProgramada = :horaProgramada
+          AND estado = 'PENDIENTE'
+          AND pospuestas = 0
+        """
+    )
+    suspend fun registrarPosposicionUnica(
+        medicamentoId: Int,
+        fecha: String,
+        horaProgramada: String,
+        fechaLimiteOmitirMillis: Long
+    ): Int
+
+    @Query(
+        """
+        UPDATE registros_tomas
+        SET estado = 'OMITIDA',
+            horaConfirmacion = NULL
+        WHERE medicamentoId = :medicamentoId
+          AND fecha = :fecha
+          AND horaProgramada = :horaProgramada
+          AND estado = 'PENDIENTE'
+          AND pospuestas = 1
+          AND fechaLimiteOmitirMillis IS NOT NULL
+          AND fechaLimiteOmitirMillis <= :ahoraMillis
+        """
+    )
+    suspend fun marcarOmitidaSiVencio(
+        medicamentoId: Int,
+        fecha: String,
+        horaProgramada: String,
+        ahoraMillis: Long
+    ): Int
+
     @Query("SELECT * FROM registros_tomas WHERE fecha = :fecha")
     suspend fun obtenerRegistrosPorFecha(fecha: String): List<RegistroToma>
 

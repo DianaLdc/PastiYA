@@ -1,40 +1,33 @@
 package com.example.pastiya.alarma
 
-import android.Manifest
-import android.app.KeyguardManager
-import android.content.Context
 import android.content.Intent
-import android.content.pm.PackageManager
+import android.media.AudioManager
+import android.media.Ringtone
+import android.media.RingtoneManager
 import android.os.Build
 import android.os.Bundle
-import android.speech.RecognitionListener
-import android.speech.RecognizerIntent
-import android.speech.SpeechRecognizer
+import android.os.VibrationEffect
+import android.os.Vibrator
 import android.speech.tts.TextToSpeech
-import android.speech.tts.UtteranceProgressListener
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -44,7 +37,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.core.content.ContextCompat
 import com.example.pastiya.R
 import com.example.pastiya.ui.theme.PastiYATheme
 import kotlinx.coroutines.delay
@@ -57,121 +49,65 @@ private val TextoAlarma = Color(0xFF453A38)
 class AlarmaActivity : ComponentActivity(), TextToSpeech.OnInitListener {
 
     private var tts: TextToSpeech? = null
+    private var ringtone: Ringtone? = null
+    private var vibrator: Vibrator? = null
     private var ttsListo by mutableStateOf(false)
-
-    // Reconocimiento de voz ("ya la tomé")
-    private var reconocedor: SpeechRecognizer? = null
-    private var escuchando by mutableStateOf(false)
-    private var mensajeVoz by mutableStateOf("")
-
-    // Qué hacer cuando el usuario dice "ya la tomé"
-    private var alConfirmarVoz: (() -> Unit)? = null
-
-    // Pasti escucha una frase. Si el usuario dice que ya la tomó, llama a alConfirmar
-    private fun escuchar(automatico: Boolean = false, alConfirmar: () -> Unit) {
-        val permiso = ContextCompat.checkSelfPermission(
-            this, Manifest.permission.RECORD_AUDIO
-        )
-        if (permiso != PackageManager.PERMISSION_GRANTED) {
-            mensajeVoz = "Falta el permiso del micrófono. Toca el botón."
-            return
-        }
-        if (!SpeechRecognizer.isRecognitionAvailable(this)) {
-            mensajeVoz = "Tu celular no tiene reconocimiento de voz. Toca el botón."
-            return
-        }
-
-        tts?.stop()
-        reconocedor?.destroy()
-        reconocedor = SpeechRecognizer.createSpeechRecognizer(this).also { sr ->
-            sr.setRecognitionListener(object : RecognitionListener {
-                override fun onReadyForSpeech(params: Bundle?) {
-                    escuchando = true
-                    mensajeVoz = "Te escucho... di: ya la tomé"
-                }
-
-                override fun onResults(results: Bundle?) {
-                    escuchando = false
-                    val frases = results
-                        ?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
-                        ?: arrayListOf()
-                    val dijo = frases.firstOrNull()?.lowercase(Locale.ROOT) ?: ""
-
-                    val dijoNo = Regex("\\bno\\b").containsMatchIn(dijo)
-                    val confirmo = !dijoNo &&
-                            (dijo.contains("tom") || dijo.contains("listo"))
-
-                    if (confirmo) {
-                        alConfirmar()
-                    } else {
-                        mensajeVoz = if (dijo.isBlank()) {
-                            "No te escuché. Intenta de nuevo o toca el botón."
-                        } else {
-                            "Escuché: \"$dijo\". Intenta de nuevo o toca el botón."
-                        }
-                    }
-                }
-
-                override fun onError(error: Int) {
-                    escuchando = false
-                    // En modo automático no molestamos con mensajes: Pasti vuelve a avisar
-                    mensajeVoz = if (automatico) {
-                        ""
-                    } else {
-                        "No te escuché. Intenta de nuevo o toca el botón."
-                    }
-                }
-
-                override fun onBeginningOfSpeech() {}
-                override fun onRmsChanged(rmsdB: Float) {}
-                override fun onBufferReceived(buffer: ByteArray?) {}
-                override fun onEndOfSpeech() {}
-                override fun onPartialResults(partialResults: Bundle?) {}
-                override fun onEvent(eventType: Int, params: Bundle?) {}
-            })
-
-            sr.startListening(
-                Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
-                    putExtra(
-                        RecognizerIntent.EXTRA_LANGUAGE_MODEL,
-                        RecognizerIntent.LANGUAGE_MODEL_FREE_FORM
-                    )
-                    putExtra(RecognizerIntent.EXTRA_LANGUAGE, "es-PE")
-                    putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 3)
-                }
-            )
-        }
-    }
+    private var accionEnviada = false
+    private var accionParaSalir: (() -> Unit)? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        accionEnviada = false
 
         val nombre = intent.getStringExtra(AlarmaReceiver.EXTRA_NOMBRE) ?: "tu medicina"
-        val dosis = intent.getStringExtra(AlarmaReceiver.EXTRA_DOSIS) ?: ""
+        val dosis = intent.getStringExtra(AlarmaReceiver.EXTRA_DOSIS).orEmpty()
         val codigo = intent.getIntExtra(AlarmaReceiver.EXTRA_ID, 0)
         val medId = intent.getIntExtra(AlarmaReceiver.EXTRA_MED_ID, 0)
-        val fecha = intent.getStringExtra(AlarmaReceiver.EXTRA_FECHA)
-            ?: java.time.LocalDate.now().toString()
-        val hora = intent.getStringExtra(AlarmaReceiver.EXTRA_HORA) ?: ""
+        val fecha = intent.getStringExtra(AlarmaReceiver.EXTRA_FECHA).orEmpty()
+        val hora = intent.getStringExtra(AlarmaReceiver.EXTRA_HORA).orEmpty()
         val minutos = intent.getIntExtra(AlarmaReceiver.EXTRA_MINUTOS, 10)
         val estilo = intent.getStringExtra(AlarmaReceiver.EXTRA_ESTILO) ?: "ALARMA"
         val pospuestas = intent.getIntExtra(AlarmaReceiver.EXTRA_POSPUESTAS, 0)
 
-        val keyguard = getSystemService(Context.KEYGUARD_SERVICE) as KeyguardManager
-        tts = TextToSpeech(this, this)
+        when (estilo) {
+            "VOZ" -> tts = TextToSpeech(this, this)
+            "VIBRACION" -> {
+                vibrator = getSystemService(Vibrator::class.java)
+                vibrator?.vibrate(
+                    VibrationEffect.createWaveform(longArrayOf(0, 600, 300, 600), 0)
+                )
+            }
+            else -> {
+                ringtone = RingtoneManager.getRingtone(
+                    this,
+                    RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)
+                )?.apply {
+                    audioAttributes = android.media.AudioAttributes.Builder()
+                        .setUsage(android.media.AudioAttributes.USAGE_ALARM)
+                        .setContentType(android.media.AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                        .build()
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) isLooping = true
+                    @Suppress("DEPRECATION")
+                    setStreamType(AudioManager.STREAM_ALARM)
+                    play()
+                }
+            }
+        }
 
-        // Reutiliza la lógica de AccionReceiver (marcar tomada o posponer)
-        fun enviarAccion(accion: String, minutosElegidos: Int = minutos) {
+        fun enviarAccion(accion: String) {
+            if (accionEnviada) return
+            accionEnviada = true
             sendBroadcast(
                 Intent(this, AccionReceiver::class.java).apply {
                     action = accion
+                    data = android.net.Uri.parse("pastiya://pantalla/$codigo/$accion")
                     putExtra(AlarmaReceiver.EXTRA_NOMBRE, nombre)
                     putExtra(AlarmaReceiver.EXTRA_DOSIS, dosis)
                     putExtra(AlarmaReceiver.EXTRA_ID, codigo)
                     putExtra(AlarmaReceiver.EXTRA_MED_ID, medId)
                     putExtra(AlarmaReceiver.EXTRA_FECHA, fecha)
                     putExtra(AlarmaReceiver.EXTRA_HORA, hora)
-                    putExtra(AlarmaReceiver.EXTRA_MINUTOS, minutosElegidos)
+                    putExtra(AlarmaReceiver.EXTRA_MINUTOS, minutos)
                     putExtra(AlarmaReceiver.EXTRA_ESTILO, estilo)
                     putExtra(AlarmaReceiver.EXTRA_POSPUESTAS, pospuestas)
                 }
@@ -179,31 +115,37 @@ class AlarmaActivity : ComponentActivity(), TextToSpeech.OnInitListener {
             finish()
         }
 
-        alConfirmarVoz = { enviarAccion(AccionReceiver.ACCION_TOMADA) }
+        val posponerSiEsPrimerAviso = {
+            if (pospuestas == 0) enviarAccion(AccionReceiver.ACCION_POSPONER)
+        }
+        accionParaSalir = posponerSiEsPrimerAviso
 
         setContent {
             PastiYATheme {
-                // Con el celular bloqueado, no se muestra el nombre del medicamento
-                var mostrarNombre by remember { mutableStateOf(!keyguard.isKeyguardLocked) }
-
-                val textoVoz = if (mostrarNombre) {
-                    "Es hora de tomar $nombre. $dosis"
-                } else {
-                    "Es hora de tu recordatorio"
+                BackHandler {
+                    posponerSiEsPrimerAviso()
+                    if (pospuestas == 1) finish()
                 }
 
-                // Pasti repite el aviso cada 10 segundos, hasta 6 veces (1 minuto)
-                LaunchedEffect(ttsListo, mostrarNombre) {
-                    if (ttsListo) {
-                        repeat(6) {
-                            if (!escuchando) {
-                                tts?.speak(textoVoz, TextToSpeech.QUEUE_FLUSH, null, "pasti_aviso")
+                LaunchedEffect(codigo, pospuestas, minutos) {
+                    delay(if (pospuestas == 0) 60_000L else minutos.coerceAtLeast(1) * 60_000L)
+                    if (!accionEnviada && !isFinishing && !isDestroyed) finish()
+                }
+
+                if (estilo == "VOZ") {
+                    LaunchedEffect(ttsListo, codigo, pospuestas) {
+                        if (ttsListo) {
+                            repeat(6) { indice ->
+                                if (!accionEnviada && !isFinishing && !isDestroyed) {
+                                    tts?.speak(
+                                        "Hola, soy Pasti. Es hora de tu recordatorio.",
+                                        TextToSpeech.QUEUE_FLUSH,
+                                        null,
+                                        "pasti_alarma_${codigo}_${pospuestas}_$indice"
+                                    )
+                                }
+                                delay(10_000L)
                             }
-                            delay(10_000)
-                        }
-                        // Si nadie respondió, cuenta como una pospuesta automática
-                        if (pospuestas < AlarmaReceiver.MAX_POSPUESTAS) {
-                            enviarAccion(AccionReceiver.ACCION_POSPONER)
                         }
                     }
                 }
@@ -212,167 +154,73 @@ class AlarmaActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                     modifier = Modifier
                         .fillMaxSize()
                         .background(FondoAlarma)
-                        .verticalScroll(rememberScrollState())
                         .padding(horizontal = 24.dp, vertical = 32.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.Center
                 ) {
                     Text(
-                        text = if (mostrarNombre) "Es hora de tu medicina" else "Es hora de tu recordatorio",
+                        text = if (pospuestas == 0) "Es hora de tu medicina" else "Segundo aviso",
                         fontSize = 30.sp,
                         fontWeight = FontWeight.Bold,
                         color = TerracotaAlarma,
                         textAlign = TextAlign.Center
                     )
-
-                    Spacer(modifier = Modifier.height(16.dp))
-
+                    Spacer(Modifier.height(14.dp))
                     Image(
                         painter = painterResource(R.drawable.pasti_maine_coon),
                         contentDescription = "Pasti, la mascota de PastiYA",
-                        modifier = Modifier.size(200.dp)
+                        modifier = Modifier.size(190.dp)
                     )
-
-                    Spacer(modifier = Modifier.height(16.dp))
-
-                    if (mostrarNombre) {
-                        Text(
-                            text = nombre,
-                            fontSize = 36.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = TextoAlarma,
-                            textAlign = TextAlign.Center
-                        )
+                    Spacer(Modifier.height(18.dp))
+                    Text(
+                        text = nombre,
+                        fontSize = 34.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = TextoAlarma,
+                        textAlign = TextAlign.Center
+                    )
+                    if (dosis.isNotBlank()) {
+                        Spacer(Modifier.height(6.dp))
                         Text(
                             text = dosis,
-                            fontSize = 24.sp,
-                            color = TextoAlarma,
-                            textAlign = TextAlign.Center
-                        )
-                    } else {
-                        Button(
-                            onClick = {
-                                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                                    keyguard.requestDismissKeyguard(
-                                        this@AlarmaActivity,
-                                        object : KeyguardManager.KeyguardDismissCallback() {
-                                            override fun onDismissSucceeded() {
-                                                mostrarNombre = true
-                                            }
-                                        }
-                                    )
-                                } else {
-                                    mostrarNombre = true
-                                }
-                            },
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(64.dp),
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = TextoAlarma,
-                                contentColor = Color.White
-                            )
-                        ) {
-                            Text("Ver mi medicina", fontSize = 20.sp, fontWeight = FontWeight.Bold)
-                        }
-                    }
-
-                    if (pospuestas > 0) {
-                        Spacer(modifier = Modifier.height(8.dp))
-                        Text(
-                            text = "Pospuesta $pospuestas de ${AlarmaReceiver.MAX_POSPUESTAS}",
-                            fontSize = 18.sp,
+                            fontSize = 22.sp,
                             color = TextoAlarma,
                             textAlign = TextAlign.Center
                         )
                     }
-
-                    Spacer(modifier = Modifier.height(32.dp))
-
+                    Spacer(Modifier.height(16.dp))
+                    Text(
+                        text = if (pospuestas == 0) {
+                            "Si no confirmas en un minuto, te avisaremos una vez más en $minutos minutos."
+                        } else {
+                            "Confirma durante este segundo aviso. Si el tiempo termina, la dosis quedará como omitida."
+                        },
+                        fontSize = 16.sp,
+                        color = TextoAlarma,
+                        textAlign = TextAlign.Center
+                    )
+                    Spacer(Modifier.height(28.dp))
                     Button(
                         onClick = { enviarAccion(AccionReceiver.ACCION_TOMADA) },
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(72.dp),
+                            .height(68.dp),
                         colors = ButtonDefaults.buttonColors(
                             containerColor = TerracotaAlarma,
                             contentColor = Color.White
                         )
                     ) {
-                        Text("Ya la tomé", fontSize = 24.sp, fontWeight = FontWeight.Bold)
-                    }
-
-                    Spacer(modifier = Modifier.height(12.dp))
-
-                    OutlinedButton(
-                        onClick = {
-                            escuchar { enviarAccion(AccionReceiver.ACCION_TOMADA) }
-                        },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(64.dp)
-                    ) {
-                        Text(
-                            text = if (escuchando) "Escuchando..." else "Decir: ya la tomé",
-                            fontSize = 20.sp,
-                            color = TextoAlarma
-                        )
-                    }
-
-                    if (mensajeVoz.isNotBlank()) {
-                        Spacer(modifier = Modifier.height(8.dp))
-                        Text(
-                            text = mensajeVoz,
-                            fontSize = 16.sp,
-                            color = TextoAlarma,
-                            textAlign = TextAlign.Center
-                        )
-                    }
-
-                    Spacer(modifier = Modifier.height(16.dp))
-
-                    if (pospuestas < AlarmaReceiver.MAX_POSPUESTAS) {
-                        Text(
-                            text = "Posponer",
-                            fontSize = 20.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = TextoAlarma
-                        )
-
-                        Spacer(modifier = Modifier.height(8.dp))
-
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(12.dp)
-                        ) {
-                            listOf(5, 10, 15).forEach { opcion ->
-                                OutlinedButton(
-                                    onClick = {
-                                        enviarAccion(AccionReceiver.ACCION_POSPONER, opcion)
-                                    },
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .height(64.dp)
-                                ) {
-                                    Text(
-                                        text = "$opcion min",
-                                        fontSize = 20.sp,
-                                        color = TextoAlarma
-                                    )
-                                }
-                            }
-                        }
-                    } else {
-                        Text(
-                            text = "Ya no se puede posponer más",
-                            fontSize = 18.sp,
-                            color = TextoAlarma,
-                            textAlign = TextAlign.Center
-                        )
+                        Text("Ya la tomé", fontSize = 23.sp, fontWeight = FontWeight.Bold)
                     }
                 }
             }
         }
+    }
+
+    override fun onUserLeaveHint() {
+        super.onUserLeaveHint()
+        // Salir del primer aviso equivale a no responder: solo una posposición.
+        accionParaSalir?.invoke()
     }
 
     override fun onInit(status: Int) {
@@ -383,33 +231,13 @@ class AlarmaActivity : ComponentActivity(), TextToSpeech.OnInitListener {
             ) {
                 tts?.setLanguage(Locale.forLanguageTag("es"))
             }
-            // Cuando Pasti termina de hablar, escucha la respuesta del usuario
-            tts?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
-                override fun onStart(utteranceId: String?) {}
-
-                override fun onError(utteranceId: String?) {}
-
-                override fun onDone(utteranceId: String?) {
-                    if (utteranceId != "pasti_aviso") return
-                    val activada = getSharedPreferences("pastiya", MODE_PRIVATE)
-                        .getBoolean("escuchar_respuesta", true)
-                    if (!activada) return
-
-                    runOnUiThread {
-                        if (!isFinishing && !isDestroyed) {
-                            alConfirmarVoz?.let { confirmar ->
-                                escuchar(automatico = true, alConfirmar = confirmar)
-                            }
-                        }
-                    }
-                }
-            })
             ttsListo = true
         }
     }
 
     override fun onDestroy() {
-        reconocedor?.destroy()
+        ringtone?.stop()
+        vibrator?.cancel()
         tts?.stop()
         tts?.shutdown()
         super.onDestroy()

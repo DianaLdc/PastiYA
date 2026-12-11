@@ -4,6 +4,8 @@ import android.content.Intent
 import android.net.Uri
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -20,6 +22,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -30,6 +33,7 @@ import androidx.compose.runtime.produceState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
@@ -285,72 +289,143 @@ fun PantallaHoy(
             Spacer(modifier = Modifier.height(14.dp))
 
             if (!telefonoContacto.isNullOrBlank()) {
-
-                Button(
-                    onClick = {
-                        val llamada = Intent(
-                            Intent.ACTION_DIAL,
-                            Uri.parse(
-                                "tel:${Uri.encode(telefonoContacto)}"
-                            )
-                        )
-
-                        context.startActivity(llamada)
-                    },
+                Card(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(68.dp),
+                        .border(
+                            width = 1.dp,
+                            color = Color(0xFFE8D8D3),
+                            shape = RoundedCornerShape(20.dp)
+                        ),
                     shape = RoundedCornerShape(20.dp),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = TerracotaHoy,
-                        contentColor = Color.White
-                    )
+                    colors = CardDefaults.cardColors(containerColor = Color.White)
                 ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(
-                            text = "Llamar a ",
-                            fontSize = 20.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = Color.White
-                        )
-                        Text(
-                            text = nombreContacto
-                                ?.takeIf { it.isNotBlank() }
-                                ?: "mi contacto",
-                            fontSize = 20.sp,
-                            fontWeight = FontWeight.ExtraBold,
-                            color = Color(0xFFFFD7A3),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
+                    Column(modifier = Modifier.padding(16.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "Contacto de confianza",
+                                    fontSize = 16.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = TerracotaHoy
+                                )
+                                Spacer(modifier = Modifier.height(4.dp))
+                                Text(
+                                    text = nombreContacto?.takeIf { it.isNotBlank() }
+                                        ?: "Mi contacto",
+                                    fontSize = 20.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = TextoHoy,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    text = telefonoContacto,
+                                    fontSize = 17.sp,
+                                    color = TextoSecundarioHoy
+                                )
+                            }
+
+                            IconButton(
+                                onClick = onAgregarContacto,
+                                modifier = Modifier
+                                    .size(48.dp)
+                                    .clip(CircleShape)
+                                    .background(IndicadorHoy)
+                            ) {
+                                Image(
+                                    painter = painterResource(R.drawable.ic_editar_contacto),
+                                    contentDescription = "Editar contacto de confianza",
+                                    modifier = Modifier.size(23.dp)
+                                )
+                            }
+                        }
+
+                        Spacer(modifier = Modifier.height(12.dp))
+
+                        Button(
+                            onClick = {
+                                val llamada = Intent(
+                                    Intent.ACTION_DIAL,
+                                    Uri.parse("tel:${Uri.encode(telefonoContacto)}")
+                                )
+                                context.startActivity(llamada)
+                            },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(56.dp),
+                            shape = RoundedCornerShape(16.dp),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = TerracotaHoy,
+                                contentColor = Color.White
+                            )
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(
+                                    text = "Llamar a ",
+                                    fontSize = 18.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = Color.White
+                                )
+                                Text(
+                                    text = nombreContacto?.takeIf { it.isNotBlank() }
+                                        ?: "mi contacto",
+                                    fontSize = 18.sp,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    color = Color(0xFFFFD7A3),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
                     }
                 }
-
             } else {
-
                 Card(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .border(
+                            width = 1.dp,
+                            color = Color(0xFFE6C9C0),
+                            shape = RoundedCornerShape(20.dp)
+                        ),
                     shape = RoundedCornerShape(20.dp),
                     colors = CardDefaults.cardColors(
-                        containerColor = Color.White
+                        containerColor = Color(0xFFFFFAF8)
                     )
                 ) {
-
-                    Column(modifier = Modifier.padding(16.dp)) {
+                    Column(modifier = Modifier.padding(18.dp)) {
                         Text(
-                            text = "Aún no agregaste un contacto de confianza.",
-                            fontSize = 17.sp,
+                            text = "Agrega un contacto de confianza",
+                            fontSize = 20.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = TerracotaHoy
+                        )
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Text(
+                            text = "Guarda el nombre y celular de alguien a quien puedas llamar desde aquí.",
+                            fontSize = 16.sp,
                             color = TextoSecundarioHoy
                         )
-
-                        Spacer(modifier = Modifier.height(8.dp))
-
-                        TextButton(onClick = onAgregarContacto) {
+                        Spacer(modifier = Modifier.height(12.dp))
+                        Button(
+                            onClick = onAgregarContacto,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(56.dp),
+                            shape = RoundedCornerShape(16.dp),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = TerracotaHoy,
+                                contentColor = Color.White
+                            )
+                        ) {
                             Text(
-                                text = "Agregar contacto",
-                                fontSize = 16.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = TerracotaHoy
+                                text = "+   Agregar contacto",
+                                fontSize = 18.sp,
+                                fontWeight = FontWeight.Bold
                             )
                         }
                     }

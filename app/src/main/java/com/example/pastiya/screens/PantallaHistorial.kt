@@ -30,6 +30,7 @@ import java.time.YearMonth
 import java.time.format.DateTimeFormatter
 import java.time.format.TextStyle
 import java.time.LocalTime
+import java.time.ZoneId
 
 
 // COLORES DEL HISTORIAL
@@ -143,13 +144,14 @@ fun PantallaHistorial(
                     Tomas.tomasDelDia(medicamento, fecha).forEach { hora ->
                         val clave = Triple(medicamento.id, fecha, hora)
                         if (clave !in clavesRegistradas) {
-                            val estado = if (
-                                LocalDateTime.of(fecha, hora).isBefore(ahora)
-                            ) {
+                            val limiteOmitir = Tomas.limiteOmitirSiNoSeRegistroPosposicion(
+                                fecha = fecha,
+                                hora = hora,
+                                minutosPosponer = medicamento.minutosPosponer
+                            ).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
+                            val estado = if (System.currentTimeMillis() >= limiteOmitir) {
                                 EstadoToma.OMITIDA
-                            } else {
-                                EstadoToma.PENDIENTE
-                            }
+                            } else EstadoToma.PENDIENTE
                             add(
                                 RegistroToma(
                                     id = idVirtual--,
@@ -930,11 +932,14 @@ private fun registrosDelDiaConFaltantes(
     val registrosCalculados = Tomas.tomasDelDia(medicamento, fecha)
         .filterNot { hora -> hora in horasConRegistro }
         .map { hora ->
-            val estado = if (LocalDateTime.of(fecha, hora).isBefore(ahora)) {
+            val limiteOmitir = Tomas.limiteOmitirSiNoSeRegistroPosposicion(
+                fecha = fecha,
+                hora = hora,
+                minutosPosponer = medicamento.minutosPosponer
+            ).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
+            val estado = if (System.currentTimeMillis() >= limiteOmitir) {
                 "OMITIDA"
-            } else {
-                "PENDIENTE"
-            }
+            } else "PENDIENTE"
 
             RegistroTomaDB(
                 medicamentoId = medicamento.id,

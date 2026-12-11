@@ -1,11 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
 <data-extraction-rules>
     <cloud-backup>
-        <!-- Excluye medicamentos y registros de Room del respaldo en la nube. -->
+        <!-- Evita restaurar el estado de bienvenida, contacto y tratamientos. -->
+        <exclude domain="sharedpref" path="." />
         <exclude domain="database" path="." />
     </cloud-backup>
     <device-transfer>
-        <!-- También excluye la base Room al transferir a otro dispositivo. -->
+        <!-- La transferencia directa tampoco debe reponer datos de la instalación anterior. -->
+        <exclude domain="sharedpref" path="." />
         <exclude domain="database" path="." />
     </device-transfer>
 </data-extraction-rules>

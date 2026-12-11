@@ -264,6 +264,14 @@ class MainActivity : ComponentActivity() {
                         // Agregar un contacto más tarde desde la pantalla Hoy.
                         "contacto_posterior" -> PantallaContactoEmergencia(
                             modoDesdeHoy = true,
+                            nombreInicial = preferencias.getString(
+                                "contacto_nombre",
+                                ""
+                            ).orEmpty(),
+                            telefonoInicial = preferencias.getString(
+                                "contacto_telefono",
+                                ""
+                            ).orEmpty(),
                             onGuardar = { nombre, telefono ->
                                 if (
                                     nombre.isNotBlank() &&
@@ -340,32 +348,48 @@ class MainActivity : ComponentActivity() {
 
                                     if (medicamento != null) {
 
-                                        val registroExistente =
-                                            dao.buscarRegistro(
-                                                medicamentoId = medicamentoId,
+                                        dao.insertarRegistroSiNoExiste(
+                                            RegistroTomaDB(
+                                                medicamentoId = medicamento.id,
+                                                medicamentoNombre = medicamento.nombre,
                                                 fecha = fecha,
-                                                horaProgramada = horaProgramada
+                                                horaProgramada = horaProgramada,
+                                                estado = "PENDIENTE"
                                             )
+                                        )
+                                        val registroExistente = dao.buscarRegistro(
+                                            medicamentoId = medicamentoId,
+                                            fecha = fecha,
+                                            horaProgramada = horaProgramada
+                                        ) ?: return@launch
 
-                                        if (registroExistente == null) {
-
-                                            dao.insertarRegistro(
-                                                RegistroTomaDB(
-                                                    medicamentoId = medicamento.id,
-                                                    medicamentoNombre = medicamento.nombre,
-                                                    fecha = fecha,
-                                                    horaProgramada = horaProgramada,
-                                                    estado = "TOMADA",
-                                                    horaConfirmacion = horaConfirmacion
-                                                )
+                                        if (registroExistente.estado != "PENDIENTE") return@launch
+                                        val ahoraMillis = System.currentTimeMillis()
+                                        val fechaLocal = LocalDate.parse(fecha)
+                                        val limiteFallback = Tomas
+                                            .limiteOmitirSiNoSeRegistroPosposicion(
+                                                fecha = fechaLocal,
+                                                hora = horaProgramadaLocal,
+                                                minutosPosponer = medicamento.minutosPosponer
                                             )
+                                            .atZone(java.time.ZoneId.systemDefault())
+                                            .toInstant()
+                                            .toEpochMilli()
+                                        val limiteFinal = registroExistente.fechaLimiteOmitirMillis
+                                            ?: limiteFallback
+                                        if (ahoraMillis >= limiteFinal) return@launch
 
-                                        } else {
-
-                                            dao.actualizarEstado(
-                                                id = registroExistente.id,
-                                                estado = "TOMADA",
-                                                horaConfirmacion = horaConfirmacion
+                                        val actualizada = dao.confirmarTomaAntesDelLimite(
+                                            id = registroExistente.id,
+                                            horaConfirmacion = horaConfirmacion,
+                                            ahoraMillis = ahoraMillis
+                                        ) == 1
+                                        if (actualizada) {
+                                            AlarmaScheduler.cancelarToma(
+                                                this@MainActivity,
+                                                medicamentoId,
+                                                fecha,
+                                                horaProgramada
                                             )
                                         }
                                     }
@@ -410,6 +434,14 @@ class MainActivity : ComponentActivity() {
 
                                 scope.launch {
 
+                                    val registro = registrosBD.firstOrNull { it.id == id }
+                                        ?: return@launch
+                                    if (registro.estado != "PENDIENTE") return@launch
+                                    val limite = registro.fechaLimiteOmitirMillis
+                                    if (limite != null && System.currentTimeMillis() >= limite) {
+                                        return@launch
+                                    }
+
                                     val horaConfirmacion = LocalTime.now().format(
                                         DateTimeFormatter.ofPattern(
                                             "hh:mm a",
@@ -417,10 +449,10 @@ class MainActivity : ComponentActivity() {
                                         )
                                     )
 
-                                    dao.actualizarEstado(
+                                    dao.confirmarTomaAntesDelLimite(
                                         id = id,
-                                        estado = "TOMADA",
-                                        horaConfirmacion = horaConfirmacion
+                                        horaConfirmacion = horaConfirmacion,
+                                        ahoraMillis = System.currentTimeMillis()
                                     )
                                 }
                             },

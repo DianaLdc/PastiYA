@@ -40,10 +40,13 @@ private val TextoContacto = Color(0xFF453A38)
 @Composable
 fun PantallaContactoEmergencia(
     onGuardar: (String, String) -> Unit,
-    modoDesdeHoy: Boolean = false
+    modoDesdeHoy: Boolean = false,
+    nombreInicial: String = "",
+    telefonoInicial: String = ""
 ) {
-    var nombre by remember { mutableStateOf("") }
-    var telefono by remember { mutableStateOf("") }
+    var nombre by remember(nombreInicial) { mutableStateOf(nombreInicial) }
+    var telefono by remember(telefonoInicial) { mutableStateOf(telefonoInicial) }
+    val editando = modoDesdeHoy && telefonoInicial.isNotBlank()
 
     Column(
         modifier = Modifier
@@ -56,7 +59,11 @@ fun PantallaContactoEmergencia(
         Spacer(modifier = Modifier.height(100.dp))
 
         Text(
-            text = "Contacto de confianza",
+            text = when {
+                editando -> "Editar contacto de confianza"
+                modoDesdeHoy -> "Agregar contacto de confianza"
+                else -> "Contacto de confianza"
+            },
             modifier = Modifier.fillMaxWidth(),
             fontSize = 28.sp,
             fontWeight = FontWeight.Bold,
@@ -66,7 +73,11 @@ fun PantallaContactoEmergencia(
         Spacer(modifier = Modifier.height(8.dp))
 
         Text(
-            text = "¿A quién te gustaría pedir ayuda si la necesitas?",
+            text = if (editando) {
+                "Actualiza el nombre o el celular de esta persona."
+            } else {
+                "¿A quién te gustaría pedir ayuda si la necesitas?"
+            },
             modifier = Modifier.fillMaxWidth(),
             fontSize = 19.sp,
             color = TextoContacto
@@ -75,7 +86,11 @@ fun PantallaContactoEmergencia(
         Spacer(modifier = Modifier.height(8.dp))
 
         Text(
-            text = "Agrega a una persona de confianza. Pasti estará aquí para acompañarte.",
+            text = if (modoDesdeHoy) {
+                "Ingresa el nombre y un celular de 9 dígitos para tenerlo disponible en Hoy."
+            } else {
+                "Agrega a una persona de confianza. Pasti estará aquí para acompañarte."
+            },
             modifier = Modifier.fillMaxWidth(),
             fontSize = 16.sp,
             color = TextoContacto
@@ -156,7 +171,11 @@ fun PantallaContactoEmergencia(
             )
         ) {
             Text(
-                text = if (modoDesdeHoy) "Guardar contacto" else "Guardar y continuar",
+                text = when {
+                    editando -> "Guardar cambios"
+                    modoDesdeHoy -> "Guardar contacto"
+                    else -> "Guardar y continuar"
+                },
                 fontSize = 19.sp,
                 fontWeight = FontWeight.Bold
             )
@@ -167,7 +186,11 @@ fun PantallaContactoEmergencia(
             modifier = Modifier.fillMaxWidth()
         ) {
             Text(
-                text = if (modoDesdeHoy) "Volver a Hoy" else "Lo haré más tarde",
+                text = if (modoDesdeHoy) {
+                    if (editando) "Cancelar" else "Volver a Hoy"
+                } else {
+                    "Lo haré más tarde"
+                },
                 fontSize = 17.sp,
                 color = TerracotaContacto
             )

@@ -9,6 +9,7 @@ import com.example.pastiya.data.RegistroToma
 import com.example.pastiya.data.Tomas
 import java.time.LocalDate
 import java.time.LocalDateTime
+import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 
 class SincronizarDosisWorker(
@@ -16,84 +17,85 @@ class SincronizarDosisWorker(
     params: WorkerParameters
 ) : CoroutineWorker(context, params) {
 
-    override suspend fun doWork(): Result {
-        return try {
-            val dao = AppDatabase.obtener(applicationContext)
-                .medicamentoDao()
+    override suspend fun doWork(): Result = try {
+        val dao = AppDatabase.obtener(applicationContext).medicamentoDao()
+        val ahora = LocalDateTime.now()
+        val hoy = ahora.toLocalDate()
+        val medicamentos = dao.listarTodosMedicamentos()
 
-            val ahora = LocalDateTime.now()
-            val hoy = ahora.toLocalDate()
-            val medicamentos = dao.listarTodosMedicamentos()
-
-            // Crear registros de tomas para hoy y los próximos 29 días.
-            for (desplazamiento in 0 until 30) {
-                val fecha = hoy.plusDays(desplazamiento.toLong())
-                val fechaRegistro = fecha.format(DateTimeFormatter.ISO_LOCAL_DATE)
-
-                for (medicamento in medicamentos) {
-                    for (hora in Tomas.tomasDelDia(medicamento, fecha)) {
-                        val momentoToma = LocalDateTime.of(fecha, hora)
-                        val estadoInicial =
-                            if (momentoToma.isBefore(ahora)) "OMITIDA"
-                            else "PENDIENTE"
-
-                        dao.insertarRegistroSiNoExiste(
-                            RegistroToma(
-                                medicamentoId = medicamento.id,
-                                medicamentoNombre = medicamento.nombre,
-                                fecha = fechaRegistro,
-                                horaProgramada = Tomas.textoHora(hora),
-                                estado = estadoInicial
-                            )
+        // Tener una fila por toma permite que Hoy e Historial muestren también
+        // las dosis próximas. Si la hora de hoy ya pasó, nace PENDIENTE y se
+        // cierra solamente cuando termina el plazo real de respuesta.
+        for (desplazamiento in 0 until 30) {
+            val fecha = hoy.plusDays(desplazamiento.toLong())
+            val fechaRegistro = fecha.format(DateTimeFormatter.ISO_LOCAL_DATE)
+            medicamentos.forEach { medicamento ->
+                Tomas.tomasDelDia(medicamento, fecha).forEach { hora ->
+                    dao.insertarRegistroSiNoExiste(
+                        RegistroToma(
+                            medicamentoId = medicamento.id,
+                            medicamentoNombre = medicamento.nombre,
+                            fecha = fechaRegistro,
+                            horaProgramada = Tomas.textoHora(hora),
+                            estado = "PENDIENTE"
                         )
-                    }
+                    )
                 }
             }
+        }
 
-            // Marcar como omitidas las pendientes vencidas, aunque sean
-            // de días anteriores.
-            val pendientes = dao.listarPendientes()
+        // Las tomas con posposición guardada vencen al final del segundo aviso.
+        // Para eventos que ocurrieron mientras el móvil estaba apagado, usamos
+        // el mismo intervalo como respaldo, sin marcar nada omitido antes de hora.
+        val ahoraMillis = System.currentTimeMillis()
+        for (registro in dao.listarPendientes()) {
+            val fecha = parsearFechaRegistro(registro.fecha) ?: continue
+            val hora = Tomas.parsearHora(registro.horaProgramada) ?: continue
+            val fechaHoraToma = LocalDateTime.of(fecha, hora)
+            val medicamento = medicamentos.firstOrNull { it.id == registro.medicamentoId }
+            val minutos = medicamento?.minutosPosponer ?: 10
+            val limiteCalculado = Tomas.limiteOmitirSiNoSeRegistroPosposicion(
+                fecha = fecha,
+                hora = hora,
+                minutosPosponer = minutos
+            ).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
+            val limite = registro.fechaLimiteOmitirMillis ?: limiteCalculado
 
-            for (registro in pendientes) {
-                val fecha = parsearFechaRegistro(registro.fecha) ?: continue
-                val hora = Tomas.parsearHora(registro.horaProgramada) ?: continue
-                val momentoToma = LocalDateTime.of(fecha, hora)
-
-                if (momentoToma.isBefore(ahora)) {
-                    dao.actualizarEstado(
+            if (ahoraMillis >= limite) {
+                if (registro.pospuestas == 1 && registro.fechaLimiteOmitirMillis != null) {
+                    dao.marcarOmitidaSiVencio(
+                        medicamentoId = registro.medicamentoId,
+                        fecha = registro.fecha,
+                        horaProgramada = registro.horaProgramada,
+                        ahoraMillis = ahoraMillis
+                    )
+                } else {
+                    dao.actualizarEstadoSiPendiente(
                         id = registro.id,
                         estado = "OMITIDA",
                         horaConfirmacion = null
                     )
                 }
+            } else if (fechaHoraToma.isAfter(ahora)) {
+                // Las futuras siguen pendientes; no necesitan otro cambio.
+                continue
             }
-
-            // Renovar alarmas de hoy y mañana. El trabajo periódico existente
-            // vuelve a ejecutarse y amplía esta ventana.
-            AlarmaScheduler.programarVentana(
-                context = applicationContext,
-                medicamentos = medicamentos
-            )
-
-            Result.success()
-        } catch (_: Exception) {
-            Result.retry()
         }
+
+        AlarmaScheduler.programarVentana(applicationContext, medicamentos)
+        Result.success()
+    } catch (_: Exception) {
+        Result.retry()
     }
 
-    private fun parsearFechaRegistro(texto: String): LocalDate? {
-        return try {
-            LocalDate.parse(texto, DateTimeFormatter.ISO_LOCAL_DATE)
+    private fun parsearFechaRegistro(texto: String): LocalDate? = try {
+        LocalDate.parse(texto, DateTimeFormatter.ISO_LOCAL_DATE)
+    } catch (_: Exception) {
+        // Compatibilidad con registros antiguos dd/MM/yyyy.
+        try {
+            LocalDate.parse(texto, DateTimeFormatter.ofPattern("dd/MM/yyyy"))
         } catch (_: Exception) {
-            // Compatibilidad con registros antiguos en formato dd/MM/yyyy.
-            try {
-                LocalDate.parse(
-                    texto,
-                    DateTimeFormatter.ofPattern("dd/MM/yyyy")
-                )
-            } catch (_: Exception) {
-                null
-            }
+            null
         }
     }
 }

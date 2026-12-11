@@ -12,7 +12,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         Medicamento::class,
         RegistroToma::class
     ],
-    version = 6,
+    version = 7,
     exportSchema = false
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -109,6 +109,20 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        // Migración de la versión 6 a la 7.
+        // Conserva el historial y agrega el estado necesario para una sola
+        // posposición antes de cerrar la toma como omitida.
+        private val MIGRATION_6_7 = object : Migration(6, 7) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "ALTER TABLE `registros_tomas` ADD COLUMN `pospuestas` INTEGER NOT NULL DEFAULT 0"
+                )
+                db.execSQL(
+                    "ALTER TABLE `registros_tomas` ADD COLUMN `fechaLimiteOmitirMillis` INTEGER"
+                )
+            }
+        }
+
         fun obtener(context: Context): AppDatabase =
             instancia ?: synchronized(this) {
 
@@ -121,7 +135,8 @@ abstract class AppDatabase : RoomDatabase() {
                         MIGRATION_2_3,
                         MIGRATION_3_4,
                         MIGRATION_4_5,
-                        MIGRATION_5_6
+                        MIGRATION_5_6,
+                        MIGRATION_6_7
                     )
                     .fallbackToDestructiveMigration()
                     .build()

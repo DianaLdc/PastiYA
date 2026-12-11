@@ -1,6 +1,7 @@
 package com.example.pastiya.data
 
 import androidx.room.Entity
+import androidx.room.ColumnInfo
 import androidx.room.Index
 import androidx.room.PrimaryKey
 
@@ -36,5 +37,12 @@ data class RegistroToma(
 
     // Hora real en que se confirmó la toma.
     // Será null mientras siga pendiente.
-    val horaConfirmacion: String? = null
+    val horaConfirmacion: String? = null,
+
+    // La primera falta de respuesta activa una única posposición.
+    @ColumnInfo(defaultValue = "0")
+    val pospuestas: Int = 0,
+
+    // Momento límite de la segunda alerta; después se marca OMITIDA.
+    val fechaLimiteOmitirMillis: Long? = null
 )

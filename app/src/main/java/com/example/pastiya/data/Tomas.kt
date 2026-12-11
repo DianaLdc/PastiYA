@@ -1,6 +1,7 @@
 package com.example.pastiya.data
 
 import java.time.LocalDate
+import java.time.LocalDateTime
 import java.time.LocalTime
 import java.time.format.DateTimeFormatter
 import java.util.Locale
@@ -71,4 +72,14 @@ object Tomas {
 
     fun tomasDelDiaTexto(medicamento: Medicamento, fecha: LocalDate): List<String> =
         tomasDelDia(medicamento, fecha).map { textoHora(it) }
+
+    // Respaldo si el dispositivo no llegó a ejecutar la primera alarma:
+    // 1 min para que la primera alerta se posponga y dos intervalos para que
+    // llegue y venza la segunda alerta.
+    fun limiteOmitirSiNoSeRegistroPosposicion(
+        fecha: LocalDate,
+        hora: LocalTime,
+        minutosPosponer: Int
+    ): LocalDateTime = LocalDateTime.of(fecha, hora)
+        .plusMinutes(1L + 2L * minutosPosponer.coerceAtLeast(1))
 }

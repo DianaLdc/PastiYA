@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <full-backup-content>
-    <!-- No restaurar medicamentos ni registros de Room tras reinstalar. -->
+    <!-- PastiYA debe iniciar limpia tras desinstalar y reinstalar. -->
+    <exclude domain="sharedpref" path="." />
     <exclude domain="database" path="." />
 </full-backup-content>
