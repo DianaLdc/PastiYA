@@ -44,11 +44,15 @@ fun PantallaPermisos(onContinuar: () -> Unit) {
         mutableStateOf(false)
     }
 
-    val solicitudPermiso = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.RequestPermission()
-    ) { concedido ->
+    fun notificacionesPermitidas(): Boolean =
+        Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
+                ContextCompat.checkSelfPermission(
+                    context,
+                    Manifest.permission.POST_NOTIFICATIONS
+                ) == PackageManager.PERMISSION_GRANTED
 
-        if (concedido) {
+    fun continuarSiNotificacionesConcedidas() {
+        if (notificacionesPermitidas()) {
             permisoDenegado = false
             onContinuar()
         } else {
@@ -56,26 +60,38 @@ fun PantallaPermisos(onContinuar: () -> Unit) {
         }
     }
 
-    fun solicitarPermiso() {
+    val solicitudMicrofono = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) {
+        continuarSiNotificacionesConcedidas()
+    }
 
-        // Android 12 o versiones anteriores no requieren
-        // permiso de notificaciones en tiempo de ejecución.
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
-            onContinuar()
-            return
-        }
-
-        val permisoConcedido = ContextCompat.checkSelfPermission(
+    fun solicitarMicrofono() {
+        val microfonoPermitido = ContextCompat.checkSelfPermission(
             context,
-            Manifest.permission.POST_NOTIFICATIONS
+            Manifest.permission.RECORD_AUDIO
         ) == PackageManager.PERMISSION_GRANTED
 
-        if (permisoConcedido) {
-            onContinuar()
+        if (microfonoPermitido) {
+            continuarSiNotificacionesConcedidas()
         } else {
-            solicitudPermiso.launch(
-                Manifest.permission.POST_NOTIFICATIONS
-            )
+            solicitudMicrofono.launch(Manifest.permission.RECORD_AUDIO)
+        }
+    }
+
+    val solicitudNotificaciones = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { concedido ->
+        permisoDenegado = !concedido
+        solicitarMicrofono()
+    }
+
+    fun solicitarPermisos() {
+        permisoDenegado = false
+        if (notificacionesPermitidas()) {
+            solicitarMicrofono()
+        } else {
+            solicitudNotificaciones.launch(Manifest.permission.POST_NOTIFICATIONS)
         }
     }
 
@@ -116,8 +132,8 @@ fun PantallaPermisos(onContinuar: () -> Unit) {
             Spacer(modifier = Modifier.height(12.dp))
 
             Text(
-                text = "Algunos permisos permiten que PastiYA te avise a la hora indicada. " +
-                        "Android te pedirá autorizarlos cuando activemos los recordatorios.",
+                text = "Las notificaciones te avisan cuando llega la hora de tu medicamento. " +
+                        "El micrófono solo se usa si eliges confirmar una toma hablando.",
                 fontSize = 16.sp,
                 lineHeight = 23.sp,
                 color = TextoPermisos
@@ -136,7 +152,16 @@ fun PantallaPermisos(onContinuar: () -> Unit) {
 
             PermisoItem(
                 titulo = "Notificaciones",
-                descripcion = "Para mostrarte el aviso cuando sea la hora de tu medicamento."
+                descripcion = "Permiten mostrar el recordatorio cuando llega la hora. " +
+                        "Autorízalas para recibir avisos de tus medicamentos."
+            )
+
+            Spacer(modifier = Modifier.height(14.dp))
+
+            PermisoItem(
+                titulo = "Micrófono (opcional)",
+                descripcion = "Solo se utiliza si eliges confirmar una toma con tu voz; " +
+                        "permite a PastiYA escuchar esa respuesta."
             )
 
             Spacer(modifier = Modifier.height(14.dp))
@@ -178,7 +203,7 @@ fun PantallaPermisos(onContinuar: () -> Unit) {
         Spacer(modifier = Modifier.height(12.dp))
 
         Button(
-            onClick = { solicitarPermiso() },
+            onClick = { solicitarPermisos() },
             modifier = Modifier
                 .fillMaxWidth()
                 .height(64.dp),

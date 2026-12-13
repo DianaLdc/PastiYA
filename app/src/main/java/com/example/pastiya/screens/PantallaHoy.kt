@@ -4,6 +4,8 @@ import android.content.Intent
 import android.net.Uri
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -20,18 +22,22 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.pastiya.R
@@ -40,6 +46,10 @@ import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
 import java.util.Locale
+import com.example.pastiya.data.Tomas
+import java.time.LocalDate
+import java.time.LocalTime
+import kotlinx.coroutines.delay
 
 private val FondoHoy = Color(0xFFFAF4F4)
 private val TerracotaHoy = Color(0xFFB85F4B)
@@ -59,11 +69,14 @@ private data class DosisHoy(
 fun PantallaHoy(
     dao: MedicamentoDao,
     telefonoContacto: String?,
+    nombreContacto: String?,
     onVerMedicamentos: () -> Unit,
     onVerHistorial: () -> Unit,
     onVerPasti: () -> Unit,
+    onVerMediciones: () -> Unit = {},
     onConfirmarToma: (Int, String) -> Unit,
-    onRecordarDespues: () -> Unit
+    onRecordarDespues: () -> Unit,
+    onAgregarContacto: () -> Unit
 ) {
     val context = LocalContext.current
 
@@ -75,95 +88,50 @@ fun PantallaHoy(
         initial = emptyList()
     )
 
-    val formatoFecha = SimpleDateFormat(
-        "dd/MM/yyyy",
-        Locale.getDefault()
-    )
+    val hoy = LocalDate.now()
 
-    val fechaHoy = formatoFecha.format(Date())
-
-    val fechaISO = SimpleDateFormat(
-        "yyyy-MM-dd",
-        Locale.getDefault()
-    ).format(Date())
-
-    val diaActual = when (
-        Calendar.getInstance().get(Calendar.DAY_OF_WEEK)
-    ) {
-        Calendar.MONDAY -> "Lunes"
-        Calendar.TUESDAY -> "Martes"
-        Calendar.WEDNESDAY -> "Miércoles"
-        Calendar.THURSDAY -> "Jueves"
-        Calendar.FRIDAY -> "Viernes"
-        Calendar.SATURDAY -> "Sábado"
-        else -> "Domingo"
+    // Mantiene la hora actual al día mientras Hoy permanece abierto, para que
+    // el botón se habilite al entrar en la ventana de 30 minutos.
+    val horaActual by produceState(initialValue = LocalTime.now()) {
+        while (true) {
+            value = LocalTime.now()
+            delay(15_000L)
+        }
     }
 
+    val fechaISO = hoy.toString()
+
     val dosisHoy = medicamentos
-        .filter { medicamento ->
-
-            val inicio = formatoFecha.parse(medicamento.fechaInicio)
-            val fin = formatoFecha.parse(medicamento.fechaFinal)
-            val hoy = formatoFecha.parse(fechaHoy)
-
-            val dentroDelPeriodo =
-                inicio != null &&
-                        fin != null &&
-                        hoy != null &&
-                        !hoy.before(inicio) &&
-                        !hoy.after(fin)
-
-            val dias = medicamento.diasSemana
-                .split(",")
-                .map { it.trim() }
-
-            val correspondeDia =
-                dias.isEmpty() ||
-                        medicamento.diasSemana.isBlank() ||
-                        dias.contains(diaActual)
-
-            dentroDelPeriodo && correspondeDia
-        }
         .flatMap { medicamento ->
 
-            medicamento.horario
-                .split(",")
-                .map { it.trim() }
-                .filter { it.isNotBlank() }
-                .map { hora ->
+            Tomas.tomasDelDiaTexto(medicamento, hoy).map { hora ->
 
-                    val registro = registros.firstOrNull {
-                        it.medicamentoId == medicamento.id &&
-                                it.fecha == fechaISO &&
-                                it.horaProgramada == hora
-                    }
-
-                    DosisHoy(
-                        medicamentoId = medicamento.id,
-                        medicamentoNombre = medicamento.nombre,
-                        dosis = medicamento.dosis,
-                        hora = hora,
-                        estado = registro?.estado ?: "PENDIENTE"
-                    )
+                val registro = registros.firstOrNull {
+                    it.medicamentoId == medicamento.id &&
+                            it.fecha == fechaISO &&
+                            it.horaProgramada == hora
                 }
-        }
-        .sortedBy { dosis ->
-            try {
-                SimpleDateFormat(
-                    "hh:mm a",
-                    Locale.US
-                ).parse(dosis.hora)?.time ?: Long.MAX_VALUE
-            } catch (e: Exception) {
-                Long.MAX_VALUE
+
+                DosisHoy(
+                    medicamentoId = medicamento.id,
+                    medicamentoNombre = medicamento.nombre,
+                    dosis = medicamento.dosis,
+                    hora = hora,
+                    estado = registro?.estado ?: "PENDIENTE"
+                )
             }
         }
-
+        .sortedBy { Tomas.parsearHora(it.hora) ?: LocalTime.MAX }
     // Solo las dosis pendientes pueden aparecer como próxima toma.
     val dosisPendientes = dosisHoy.filter {
         it.estado == "PENDIENTE"
     }
 
     val proximaToma = dosisPendientes.firstOrNull()
+    val puedeConfirmarToma = proximaToma?.let { toma ->
+        val horaProgramada = Tomas.parsearHora(toma.hora)
+        horaProgramada != null && !horaActual.isBefore(horaProgramada.minusMinutes(30))
+    } ?: false
 
     Column(
         modifier = Modifier
@@ -232,7 +200,7 @@ fun PantallaHoy(
                         text = "Próxima toma",
                         fontSize = 26.sp,
                         fontWeight = FontWeight.Bold,
-                        color = TextoHoy
+                        color = TerracotaHoy
                     )
 
                     Spacer(modifier = Modifier.height(12.dp))
@@ -287,13 +255,16 @@ fun PantallaHoy(
                                     proximaToma.hora
                                 )
                             },
+                            enabled = puedeConfirmarToma,
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .height(64.dp),
                             shape = RoundedCornerShape(18.dp),
                             colors = ButtonDefaults.buttonColors(
                                 containerColor = TerracotaHoy,
-                                contentColor = Color.White
+                                contentColor = Color.White,
+                                disabledContainerColor = Color(0xFFE5D9D6),
+                                disabledContentColor = TextoSecundarioHoy
                             )
                         ) {
 
@@ -303,6 +274,15 @@ fun PantallaHoy(
                                 fontWeight = FontWeight.Bold
                             )
                         }
+
+                        if (!puedeConfirmarToma) {
+                            Spacer(modifier = Modifier.height(8.dp))
+                            Text(
+                                text = "Podrás marcarla como tomada desde 30 minutos antes de la hora indicada.",
+                                fontSize = 14.sp,
+                                color = TextoSecundarioHoy
+                            )
+                        }
                     }
                 }
             }
@@ -310,48 +290,146 @@ fun PantallaHoy(
             Spacer(modifier = Modifier.height(14.dp))
 
             if (!telefonoContacto.isNullOrBlank()) {
-
-                OutlinedButton(
-                    onClick = {
-                        val llamada = Intent(
-                            Intent.ACTION_DIAL,
-                            Uri.parse(
-                                "tel:${Uri.encode(telefonoContacto)}"
-                            )
-                        )
-
-                        context.startActivity(llamada)
-                    },
+                Card(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(68.dp),
-                    shape = RoundedCornerShape(20.dp)
+                        .border(
+                            width = 1.dp,
+                            color = Color(0xFFE8D8D3),
+                            shape = RoundedCornerShape(20.dp)
+                        ),
+                    shape = RoundedCornerShape(20.dp),
+                    colors = CardDefaults.cardColors(containerColor = Color.White)
                 ) {
+                    Column(modifier = Modifier.padding(16.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "Contacto de confianza",
+                                    fontSize = 16.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = TerracotaHoy
+                                )
+                                Spacer(modifier = Modifier.height(4.dp))
+                                Text(
+                                    text = nombreContacto?.takeIf { it.isNotBlank() }
+                                        ?: "Mi contacto",
+                                    fontSize = 20.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = TextoHoy,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    text = telefonoContacto,
+                                    fontSize = 17.sp,
+                                    color = TextoSecundarioHoy
+                                )
+                            }
 
-                    Text(
-                        text = "Llamar a mi contacto",
-                        fontSize = 20.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = TextoHoy
-                    )
+                            IconButton(
+                                onClick = onAgregarContacto,
+                                modifier = Modifier
+                                    .size(48.dp)
+                                    .clip(CircleShape)
+                                    .background(IndicadorHoy)
+                            ) {
+                                Image(
+                                    painter = painterResource(R.drawable.ic_editar_contacto),
+                                    contentDescription = "Editar contacto de confianza",
+                                    modifier = Modifier.size(23.dp)
+                                )
+                            }
+                        }
+
+                        Spacer(modifier = Modifier.height(12.dp))
+
+                        Button(
+                            onClick = {
+                                val llamada = Intent(
+                                    Intent.ACTION_DIAL,
+                                    Uri.parse("tel:${Uri.encode(telefonoContacto)}")
+                                )
+                                context.startActivity(llamada)
+                            },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(56.dp),
+                            shape = RoundedCornerShape(16.dp),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = TerracotaHoy,
+                                contentColor = Color.White
+                            )
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(
+                                    text = "Llamar a ",
+                                    fontSize = 18.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = Color.White
+                                )
+                                Text(
+                                    text = nombreContacto?.takeIf { it.isNotBlank() }
+                                        ?: "mi contacto",
+                                    fontSize = 18.sp,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    color = Color(0xFFFFD7A3),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                    }
                 }
-
             } else {
-
                 Card(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .border(
+                            width = 1.dp,
+                            color = Color(0xFFE6C9C0),
+                            shape = RoundedCornerShape(20.dp)
+                        ),
                     shape = RoundedCornerShape(20.dp),
                     colors = CardDefaults.cardColors(
-                        containerColor = Color.White
+                        containerColor = Color(0xFFFFFAF8)
                     )
                 ) {
-
-                    Text(
-                        text = "Aún no agregaste un contacto de confianza.",
-                        modifier = Modifier.padding(16.dp),
-                        fontSize = 17.sp,
-                        color = TextoSecundarioHoy
-                    )
+                    Column(modifier = Modifier.padding(18.dp)) {
+                        Text(
+                            text = "Agrega un contacto de confianza",
+                            fontSize = 20.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = TerracotaHoy
+                        )
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Text(
+                            text = "Guarda el nombre y celular de alguien a quien puedas llamar desde aquí.",
+                            fontSize = 16.sp,
+                            color = TextoSecundarioHoy
+                        )
+                        Spacer(modifier = Modifier.height(12.dp))
+                        Button(
+                            onClick = onAgregarContacto,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(56.dp),
+                            shape = RoundedCornerShape(16.dp),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = TerracotaHoy,
+                                contentColor = Color.White
+                            )
+                        ) {
+                            Text(
+                                text = "+   Agregar contacto",
+                                fontSize = 18.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                    }
                 }
             }
 
@@ -450,6 +528,24 @@ fun PantallaHoy(
                         }
                     }
                 }
+            }
+
+            Spacer(modifier = Modifier.height(14.dp))
+
+            // Entrada a las mediciones (glucosa, presión, pulso y peso)
+            OutlinedButton(
+                onClick = onVerMediciones,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(68.dp),
+                shape = RoundedCornerShape(20.dp)
+            ) {
+                Text(
+                    text = "Mis mediciones",
+                    fontSize = 22.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = TerracotaHoy
+                )
             }
 
             Spacer(modifier = Modifier.height(14.dp))

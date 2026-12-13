@@ -2,6 +2,7 @@
 package com.example.pastiya
 
 import android.os.Bundle
+import com.example.pastiya.screens.PantallaBateria
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -32,6 +33,7 @@ import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.ExistingWorkPolicy
 import com.example.pastiya.data.AppDatabase
 import com.example.pastiya.data.RegistroToma as RegistroTomaDB
+import com.example.pastiya.data.Tomas
 import com.example.pastiya.screens.EstadoToma
 import com.example.pastiya.screens.RegistroToma as RegistroTomaUI
 import com.example.pastiya.screens.PantallaBienvenida
@@ -45,24 +47,22 @@ import com.example.pastiya.screens.PantallaSuperposicion
 import com.example.pastiya.ui.theme.PastiYATheme
 import com.example.pastiya.workers.SincronizarDosisWorker
 import kotlinx.coroutines.launch
+import com.example.pastiya.screens.PantallaMediciones
 import java.time.LocalDate
 import java.time.LocalTime
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 import java.util.concurrent.TimeUnit
-import android.Manifest
 import android.app.AlarmManager
 import android.content.Context
 import android.content.Intent
-import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.LaunchedEffect
 import androidx.activity.compose.BackHandler
-import androidx.core.content.ContextCompat
 import com.example.pastiya.alarma.AlarmaScheduler
+import com.example.pastiya.screens.PantallaGuia
 
 private val FondoPasti = Color(0xFFFAF4F4)
 private val TerracotaPasti = Color(0xFFB85F4B)
@@ -106,37 +106,6 @@ class MainActivity : ComponentActivity() {
             "pastiya",
             MODE_PRIVATE
         )
-        // Permiso del micrófono (para decir "ya la tomé")
-        val pedirMicrofono = registerForActivityResult(
-            ActivityResultContracts.RequestPermission()
-        ) { }
-
-        val faltaMicrofono = ContextCompat.checkSelfPermission(
-            this,
-            Manifest.permission.RECORD_AUDIO
-        ) != PackageManager.PERMISSION_GRANTED
-
-        // Permiso de notificaciones (Android 13 o superior)
-        // El micrófono se pide después, para que no salgan dos ventanas a la vez
-        val pedirNotificaciones = registerForActivityResult(
-            ActivityResultContracts.RequestPermission()
-        ) {
-            if (faltaMicrofono) {
-                pedirMicrofono.launch(Manifest.permission.RECORD_AUDIO)
-            }
-        }
-
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-            ContextCompat.checkSelfPermission(
-                this,
-                Manifest.permission.POST_NOTIFICATIONS
-            ) != PackageManager.PERMISSION_GRANTED
-        ) {
-            pedirNotificaciones.launch(Manifest.permission.POST_NOTIFICATIONS)
-        } else if (faltaMicrofono) {
-            pedirMicrofono.launch(Manifest.permission.RECORD_AUDIO)
-        }
-
         // Permiso de alarmas exactas (solo Android 12 y 12L lo piden)
         val alarmManager = getSystemService(Context.ALARM_SERVICE) as AlarmManager
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
@@ -159,9 +128,22 @@ class MainActivity : ComponentActivity() {
                 val medicamentos by dao.listar()
                     .collectAsState(initial = emptyList())
                 // Cada vez que cambie la lista de medicinas, se programan
-                // las alarmas que faltan para hoy.
+                // las alarmas y se generan de inmediato sus registros de dosis.
                 LaunchedEffect(medicamentos) {
                     AlarmaScheduler.programarHoy(this@MainActivity, medicamentos)
+
+                    if (medicamentos.isNotEmpty()) {
+                        val sincronizacionPorCambio =
+                            OneTimeWorkRequestBuilder<SincronizarDosisWorker>()
+                                .build()
+
+                        WorkManager.getInstance(applicationContext)
+                            .enqueueUniqueWork(
+                                "sincronizar_dosis_cambio_medicamentos",
+                                ExistingWorkPolicy.REPLACE,
+                                sincronizacionPorCambio
+                            )
+                    }
                 }
 
                 val registrosBD by dao.listarRegistros()
@@ -222,12 +204,14 @@ class MainActivity : ComponentActivity() {
                         navegarA("hoy")
                     }
 
-                    // Botón atrás: desde Medicinas, Historial o Pasti vuelve a Hoy.
-                    // Desde Hoy cierra la app, como siempre.
+                    // Botón atrás: desde las secciones o el formulario abierto
+                    // desde Hoy, vuelve a Hoy. Desde Hoy cierra la app.
                     BackHandler(
                         enabled = pantalla == "medicamentos" ||
                                 pantalla == "historial" ||
-                                pantalla == "pasti"
+                                pantalla == "pasti" ||
+                                pantalla == "mediciones" ||
+                                pantalla == "contacto_posterior"
                     ) {
                         navegarA("hoy")
                     }
@@ -237,6 +221,13 @@ class MainActivity : ComponentActivity() {
                         // 1. BIENVENIDA
                         "bienvenida" -> PantallaBienvenida(
                             onContinuar = {
+                                navegarA("guia")
+                            }
+                        )
+
+                        // 1.5 RECORRIDO: para qué sirve PastiYA
+                        "guia" -> PantallaGuia(
+                            onTerminar = {
                                 navegarA("permisos")
                             }
                         )
@@ -250,6 +241,13 @@ class MainActivity : ComponentActivity() {
 
                         // 3. PERMISO DE SUPERPOSICIÓN
                         "superposicion" -> PantallaSuperposicion(
+                            onContinuar = {
+                                navegarA("bateria")
+                            }
+                        )
+
+                        // 3.5 PERMISO DE BATERÍA (para que suene con la pantalla apagada)
+                        "bateria" -> PantallaBateria(
                             onContinuar = {
                                 navegarA("contacto")
                             }
@@ -281,12 +279,44 @@ class MainActivity : ComponentActivity() {
                             }
                         )
 
+                        // Agregar un contacto más tarde desde la pantalla Hoy.
+                        "contacto_posterior" -> PantallaContactoEmergencia(
+                            modoDesdeHoy = true,
+                            nombreInicial = preferencias.getString(
+                                "contacto_nombre",
+                                ""
+                            ).orEmpty(),
+                            telefonoInicial = preferencias.getString(
+                                "contacto_telefono",
+                                ""
+                            ).orEmpty(),
+                            onGuardar = { nombre, telefono ->
+                                if (
+                                    nombre.isNotBlank() &&
+                                    telefono.length == 9 &&
+                                    telefono.startsWith("9")
+                                ) {
+                                    preferencias.edit()
+                                        .putString("contacto_nombre", nombre.trim())
+                                        .putString("contacto_telefono", telefono.trim())
+                                        .apply()
+                                }
+
+                                navegarA("hoy")
+                            }
+                        )
+
                         // 5. PANTALLA PRINCIPAL: HOY
                         "hoy" -> PantallaHoy(
                             dao = dao,
 
                             telefonoContacto = preferencias.getString(
                                 "contacto_telefono",
+                                null
+                            ),
+
+                            nombreContacto = preferencias.getString(
+                                "contacto_nombre",
                                 null
                             ),
 
@@ -302,9 +332,26 @@ class MainActivity : ComponentActivity() {
                                 navegarA("pasti")
                             },
 
+                            onVerMediciones = {
+                                navegarA("mediciones")
+                            },
+
                             onConfirmarToma = { medicamentoId, horaProgramada ->
 
                                 scope.launch {
+
+                                    val horaProgramadaLocal =
+                                        Tomas.parsearHora(horaProgramada)
+                                            ?: return@launch
+
+                                    // Defensa adicional: aunque la pantalla no se haya
+                                    // actualizado aún, no guardar la toma más de 30 min
+                                    // antes de su horario.
+                                    if (
+                                        LocalTime.now().isBefore(
+                                            horaProgramadaLocal.minusMinutes(30)
+                                        )
+                                    ) return@launch
 
                                     val fecha = LocalDate.now().format(
                                         DateTimeFormatter.ISO_LOCAL_DATE
@@ -323,32 +370,48 @@ class MainActivity : ComponentActivity() {
 
                                     if (medicamento != null) {
 
-                                        val registroExistente =
-                                            dao.buscarRegistro(
-                                                medicamentoId = medicamentoId,
+                                        dao.insertarRegistroSiNoExiste(
+                                            RegistroTomaDB(
+                                                medicamentoId = medicamento.id,
+                                                medicamentoNombre = medicamento.nombre,
                                                 fecha = fecha,
-                                                horaProgramada = horaProgramada
+                                                horaProgramada = horaProgramada,
+                                                estado = "PENDIENTE"
                                             )
+                                        )
+                                        val registroExistente = dao.buscarRegistro(
+                                            medicamentoId = medicamentoId,
+                                            fecha = fecha,
+                                            horaProgramada = horaProgramada
+                                        ) ?: return@launch
 
-                                        if (registroExistente == null) {
-
-                                            dao.insertarRegistro(
-                                                RegistroTomaDB(
-                                                    medicamentoId = medicamento.id,
-                                                    medicamentoNombre = medicamento.nombre,
-                                                    fecha = fecha,
-                                                    horaProgramada = horaProgramada,
-                                                    estado = "TOMADA",
-                                                    horaConfirmacion = horaConfirmacion
-                                                )
+                                        if (registroExistente.estado != "PENDIENTE") return@launch
+                                        val ahoraMillis = System.currentTimeMillis()
+                                        val fechaLocal = LocalDate.parse(fecha)
+                                        val limiteFallback = Tomas
+                                            .limiteOmitirSiNoSeRegistroPosposicion(
+                                                fecha = fechaLocal,
+                                                hora = horaProgramadaLocal,
+                                                minutosPosponer = medicamento.minutosPosponer
                                             )
+                                            .atZone(java.time.ZoneId.systemDefault())
+                                            .toInstant()
+                                            .toEpochMilli()
+                                        val limiteFinal = registroExistente.fechaLimiteOmitirMillis
+                                            ?: limiteFallback
+                                        if (ahoraMillis >= limiteFinal) return@launch
 
-                                        } else {
-
-                                            dao.actualizarEstado(
-                                                id = registroExistente.id,
-                                                estado = "TOMADA",
-                                                horaConfirmacion = horaConfirmacion
+                                        val actualizada = dao.confirmarTomaAntesDelLimite(
+                                            id = registroExistente.id,
+                                            horaConfirmacion = horaConfirmacion,
+                                            ahoraMillis = ahoraMillis
+                                        ) == 1
+                                        if (actualizada) {
+                                            AlarmaScheduler.cancelarToma(
+                                                this@MainActivity,
+                                                medicamentoId,
+                                                fecha,
+                                                horaProgramada
                                             )
                                         }
                                     }
@@ -357,6 +420,10 @@ class MainActivity : ComponentActivity() {
 
                             onRecordarDespues = {
                                 // Se implementará después.
+                            },
+
+                            onAgregarContacto = {
+                                navegarA("contacto_posterior")
                             }
                         )
 
@@ -389,6 +456,14 @@ class MainActivity : ComponentActivity() {
 
                                 scope.launch {
 
+                                    val registro = registrosBD.firstOrNull { it.id == id }
+                                        ?: return@launch
+                                    if (registro.estado != "PENDIENTE") return@launch
+                                    val limite = registro.fechaLimiteOmitirMillis
+                                    if (limite != null && System.currentTimeMillis() >= limite) {
+                                        return@launch
+                                    }
+
                                     val horaConfirmacion = LocalTime.now().format(
                                         DateTimeFormatter.ofPattern(
                                             "hh:mm a",
@@ -396,10 +471,10 @@ class MainActivity : ComponentActivity() {
                                         )
                                     )
 
-                                    dao.actualizarEstado(
+                                    dao.confirmarTomaAntesDelLimite(
                                         id = id,
-                                        estado = "TOMADA",
-                                        horaConfirmacion = horaConfirmacion
+                                        horaConfirmacion = horaConfirmacion,
+                                        ahoraMillis = System.currentTimeMillis()
                                     )
                                 }
                             },
@@ -434,6 +509,13 @@ class MainActivity : ComponentActivity() {
                             onReiniciar = {
                                 preferencias.edit().clear().apply()
                                 navegarA("bienvenida")
+                            }
+                        )
+
+                        // MEDICIONES
+                        "mediciones" -> PantallaMediciones(
+                            onVolver = {
+                                navegarA("hoy")
                             }
                         )
 
