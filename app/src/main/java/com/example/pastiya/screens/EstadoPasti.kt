@@ -1,6 +1,18 @@
 package com.example.pastiya.screens
 
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.composed
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
@@ -79,4 +91,37 @@ fun imagenPasti(estado: EstadoPasti): Painter {
         contexto.packageName
     )
     return painterResource(if (id != 0) id else R.drawable.pasti_maine_coon)
+}
+
+
+// Movimiento de Pasti según cómo se siente:
+// feliz = saltitos, preocupado = temblorcito, triste = balanceo lento.
+fun Modifier.movimientoPasti(estado: EstadoPasti): Modifier = composed {
+    val transicion = rememberInfiniteTransition(label = "pasti")
+    val densidad = LocalDensity.current.density
+
+    val duracion: Int
+    val salto: Float
+    val giro: Float
+    when (estado) {
+        EstadoPasti.FELIZ -> { duracion = 550; salto = 14f; giro = 0f }
+        EstadoPasti.PREOCUPADO -> { duracion = 180; salto = 0f; giro = 2f }
+        EstadoPasti.TRISTE -> { duracion = 2200; salto = 0f; giro = 3f }
+    }
+
+    val t by transicion.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(duracion, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "pastiMovimiento"
+    )
+
+    graphicsLayer {
+        transformOrigin = TransformOrigin(0.5f, 1f)
+        translationY = -salto * densidad * t
+        rotationZ = giro * (t * 2f - 1f)
+    }
 }

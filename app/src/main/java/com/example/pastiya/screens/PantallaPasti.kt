@@ -134,7 +134,7 @@ fun PantallaPasti(
             Image(
                 painter = imagenPasti(estadoPasti),
                 contentDescription = "Pasti, la mascota de PastiYA",
-                modifier = Modifier.size(240.dp)
+                modifier = Modifier.size(240.dp).movimientoPasti(estadoPasti)
             )
 
             Spacer(modifier = Modifier.height(20.dp))
@@ -192,21 +192,6 @@ fun PantallaPasti(
                 )
             }
 
-            Spacer(modifier = Modifier.height(20.dp))
-
-            // SOLO PARA PRUEBAS: se quita antes de la entrega final.
-            OutlinedButton(
-                onClick = onReiniciar,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(56.dp)
-            ) {
-                Text(
-                    text = "Volver al inicio (pruebas)",
-                    fontSize = 17.sp,
-                    color = TerracotaPastiPantalla
-                )
-            }
         }
         BarraInferior(
             seleccionada = "Pasti",

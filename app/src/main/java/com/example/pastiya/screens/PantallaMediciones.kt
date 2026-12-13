@@ -1,5 +1,6 @@
 package com.example.pastiya.screens
 
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -27,6 +28,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
@@ -78,6 +81,73 @@ private fun textoValor(medicion: Medicion, unidad: String): String {
         "${limpio(medicion.valor)}/${limpio(medicion.valor2 ?: 0.0)} $unidad"
     } else {
         "${limpio(medicion.valor)} $unidad"
+    }
+}
+
+// Gráfico sencillo de las últimas mediciones (de la más antigua a la más nueva).
+@Composable
+private fun GraficoMediciones(
+    valores: List<Double>,
+    valores2: List<Double>?,
+    banda: ClosedFloatingPointRange<Double>?
+) {
+    val todos = valores + (valores2 ?: emptyList())
+    var minV = todos.minOrNull() ?: 0.0
+    var maxV = todos.maxOrNull() ?: 1.0
+    if (banda != null) {
+        minV = minOf(minV, banda.start)
+        maxV = maxOf(maxV, banda.endInclusive)
+    }
+    val margen = if (maxV - minV == 0.0) 1.0 else (maxV - minV) * 0.15
+    minV -= margen
+    maxV += margen
+
+    Canvas(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(170.dp)
+    ) {
+        val ancho = size.width
+        val alto = size.height
+        val relleno = 12.dp.toPx()
+
+        fun posX(i: Int, n: Int): Float =
+            if (n <= 1) ancho / 2f else relleno + (ancho - 2 * relleno) * i / (n - 1)
+
+        fun posY(v: Double): Float =
+            (alto * (1.0 - (v - minV) / (maxV - minV))).toFloat()
+
+        if (banda != null) {
+            val arriba = posY(banda.endInclusive)
+            val abajo = posY(banda.start)
+            drawRect(
+                color = VerdeMed.copy(alpha = 0.18f),
+                topLeft = Offset(0f, arriba),
+                size = Size(ancho, abajo - arriba)
+            )
+        }
+
+        fun dibujarLinea(datos: List<Double>, color: Color) {
+            val n = datos.size
+            for (i in 0 until n - 1) {
+                drawLine(
+                    color = color,
+                    start = Offset(posX(i, n), posY(datos[i])),
+                    end = Offset(posX(i + 1, n), posY(datos[i + 1])),
+                    strokeWidth = 5.dp.toPx()
+                )
+            }
+            datos.forEachIndexed { i, v ->
+                drawCircle(
+                    color = color,
+                    radius = 7.dp.toPx(),
+                    center = Offset(posX(i, n), posY(v))
+                )
+            }
+        }
+
+        if (valores2 != null) dibujarLinea(valores2, TextoSuaveMed)
+        dibujarLinea(valores, TerracotaMed)
     }
 }
 
@@ -285,6 +355,70 @@ fun PantallaMediciones(onVolver: () -> Unit) {
                         fontSize = 20.sp, color = AmbarMed, fontWeight = FontWeight.Bold
                     )
                     null -> Text("¡Listo! Pasti lo anotó.", fontSize = 20.sp, color = VerdeMed)
+                }
+            }
+        }
+
+        Spacer(Modifier.height(20.dp))
+
+        // Gráfico de los últimos días
+        Text(
+            text = "Tus últimos días",
+            fontSize = 24.sp,
+            fontWeight = FontWeight.Bold,
+            color = TextoMed
+        )
+
+        Spacer(Modifier.height(10.dp))
+
+        val recientes = lista.take(7).reversed()
+        if (recientes.size < 2) {
+            Text(
+                "Guarda otra medición para ver tu gráfico.",
+                fontSize = 20.sp,
+                color = TextoSuaveMed
+            )
+        } else {
+            val banda = when (tipo) {
+                TipoMedicion.GLUCOSA -> 70.0..140.0
+                TipoMedicion.PULSO -> 60.0..100.0
+                else -> null
+            }
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(CrudoMed, RoundedCornerShape(20.dp))
+                    .padding(16.dp)
+            ) {
+                GraficoMediciones(
+                    valores = recientes.map { it.valor },
+                    valores2 = if (tipo == TipoMedicion.PRESION) {
+                        recientes.map { it.valor2 ?: 0.0 }
+                    } else null,
+                    banda = banda
+                )
+
+                Spacer(Modifier.height(8.dp))
+
+                if (tipo == TipoMedicion.PRESION) {
+                    Text("Arriba: alta · Abajo: baja", fontSize = 17.sp, color = TextoSuaveMed)
+                } else {
+                    val bajo = recientes.minOf { it.valor }
+                    val alto = recientes.maxOf { it.valor }
+                    fun limpio(n: Double) = if (n % 1.0 == 0.0) n.toInt().toString() else n.toString()
+                    Text(
+                        "Más bajo: ${limpio(bajo)} · Más alto: ${limpio(alto)}",
+                        fontSize = 18.sp,
+                        color = TextoMed
+                    )
+                }
+
+                if (banda != null) {
+                    Text(
+                        "La zona verde es el rango de referencia.",
+                        fontSize = 17.sp,
+                        color = VerdeMed
+                    )
                 }
             }
         }
