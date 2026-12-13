@@ -47,6 +47,7 @@ import com.example.pastiya.screens.PantallaSuperposicion
 import com.example.pastiya.ui.theme.PastiYATheme
 import com.example.pastiya.workers.SincronizarDosisWorker
 import kotlinx.coroutines.launch
+import com.example.pastiya.screens.PantallaMediciones
 import java.time.LocalDate
 import java.time.LocalTime
 import java.time.format.DateTimeFormatter
@@ -209,6 +210,7 @@ class MainActivity : ComponentActivity() {
                         enabled = pantalla == "medicamentos" ||
                                 pantalla == "historial" ||
                                 pantalla == "pasti" ||
+                                pantalla == "mediciones" ||
                                 pantalla == "contacto_posterior"
                     ) {
                         navegarA("hoy")
@@ -328,6 +330,10 @@ class MainActivity : ComponentActivity() {
 
                             onVerPasti = {
                                 navegarA("pasti")
+                            },
+
+                            onVerMediciones = {
+                                navegarA("mediciones")
                             },
 
                             onConfirmarToma = { medicamentoId, horaProgramada ->
@@ -503,6 +509,13 @@ class MainActivity : ComponentActivity() {
                             onReiniciar = {
                                 preferencias.edit().clear().apply()
                                 navegarA("bienvenida")
+                            }
+                        )
+
+                        // MEDICIONES
+                        "mediciones" -> PantallaMediciones(
+                            onVolver = {
+                                navegarA("hoy")
                             }
                         )
 

@@ -217,12 +217,10 @@ fun PantallaAgregarMedicamento(
         mutableStateListOf<HorarioAgregar>().apply { addAll(horariosIniciales) }
     }
 
-    // Solo sugiere el nombre (si aplica). El horario, la frecuencia y el aviso los elige la persona.
+    // Solo marca la enfermedad elegida. No escribe nada: el nombre, el horario,
+    // la frecuencia y el aviso los elige la persona.
     fun aplicarPlantilla(plantilla: PlantillaEnfermedad) {
         plantillaElegida = plantilla.clave
-        if (nombre.isBlank() && plantilla.nombreSugerido.isNotBlank()) {
-            nombre = plantilla.nombreSugerido
-        }
     }
 
     val presentaciones = listOf(

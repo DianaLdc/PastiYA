@@ -10,14 +10,17 @@ import androidx.sqlite.db.SupportSQLiteDatabase
 @Database(
     entities = [
         Medicamento::class,
-        RegistroToma::class
+        RegistroToma::class,
+        Medicion::class
     ],
-    version = 7,
+    version = 8,
     exportSchema = false
 )
 abstract class AppDatabase : RoomDatabase() {
 
     abstract fun medicamentoDao(): MedicamentoDao
+
+    abstract fun medicionDao(): MedicionDao
 
     companion object {
 
@@ -123,6 +126,27 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        // Migración de la versión 7 a la 8.
+        // Agrega la tabla de mediciones (glucosa, presión, pulso y peso)
+        // sin borrar los medicamentos ni el historial.
+        private val MIGRATION_7_8 = object : Migration(7, 8) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `mediciones` (
+                        `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        `tipo` TEXT NOT NULL,
+                        `valor` REAL NOT NULL,
+                        `valor2` REAL,
+                        `fecha` TEXT NOT NULL,
+                        `hora` TEXT NOT NULL,
+                        `momento` INTEGER NOT NULL
+                    )
+                    """.trimIndent()
+                )
+            }
+        }
+
         fun obtener(context: Context): AppDatabase =
             instancia ?: synchronized(this) {
 
@@ -136,7 +160,8 @@ abstract class AppDatabase : RoomDatabase() {
                         MIGRATION_3_4,
                         MIGRATION_4_5,
                         MIGRATION_5_6,
-                        MIGRATION_6_7
+                        MIGRATION_6_7,
+                        MIGRATION_7_8
                     )
                     .fallbackToDestructiveMigration()
                     .build()

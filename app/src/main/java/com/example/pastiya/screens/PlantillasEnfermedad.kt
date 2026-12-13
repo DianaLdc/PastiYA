@@ -31,8 +31,15 @@ object PlantillasEnfermedad {
         PlantillaEnfermedad(
             clave = "ANTICONCEPTIVO",
             titulo = "Anticonceptivo",
-            nombreSugerido = "Anticonceptivo",
+            nombreSugerido = "",
             consejo = "Tómala a la misma hora todos los días.",
+            mediciones = emptyList()
+        ),
+        PlantillaEnfermedad(
+            clave = "OTRA",
+            titulo = "Otra",
+            nombreSugerido = "",
+            consejo = "",
             mediciones = emptyList()
         )
     )

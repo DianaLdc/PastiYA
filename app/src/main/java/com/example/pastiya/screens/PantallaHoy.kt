@@ -73,6 +73,7 @@ fun PantallaHoy(
     onVerMedicamentos: () -> Unit,
     onVerHistorial: () -> Unit,
     onVerPasti: () -> Unit,
+    onVerMediciones: () -> Unit = {},
     onConfirmarToma: (Int, String) -> Unit,
     onRecordarDespues: () -> Unit,
     onAgregarContacto: () -> Unit
@@ -527,6 +528,24 @@ fun PantallaHoy(
                         }
                     }
                 }
+            }
+
+            Spacer(modifier = Modifier.height(14.dp))
+
+            // Entrada a las mediciones (glucosa, presión, pulso y peso)
+            OutlinedButton(
+                onClick = onVerMediciones,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(68.dp),
+                shape = RoundedCornerShape(20.dp)
+            ) {
+                Text(
+                    text = "Mis mediciones",
+                    fontSize = 22.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = TerracotaHoy
+                )
             }
 
             Spacer(modifier = Modifier.height(14.dp))
