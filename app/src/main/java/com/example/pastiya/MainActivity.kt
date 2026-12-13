@@ -65,7 +65,7 @@ import com.example.pastiya.alarma.AlarmaScheduler
 import com.example.pastiya.screens.PantallaGuia
 
 private val FondoPasti = Color(0xFFFAF4F4)
-private val TerracotaPasti = Color(0xFFB85F4B)
+private val TerracotaPasti = Color(0xFF9C4A38)
 
 class MainActivity : ComponentActivity() {
 

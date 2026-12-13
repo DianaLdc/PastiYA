@@ -32,7 +32,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.pastiya.R
 
-private val TerracotaPasti = Color(0xFFB85F4B)
+private val TerracotaPasti = Color(0xFF9C4A38)
 private val TextoPasti = Color(0xFF453A38)
 
 @Composable

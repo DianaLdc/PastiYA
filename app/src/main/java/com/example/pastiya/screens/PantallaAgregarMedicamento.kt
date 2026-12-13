@@ -63,10 +63,10 @@ import kotlin.math.ceil
 
 private val FondoAgregar = Color(0xFFFAF4F4)
 private val CremaAgregar = Color(0xFFFFFBF7)
-private val TerracotaAgregar = Color(0xFFB85F4B)
+private val TerracotaAgregar = Color(0xFF9C4A38)
 private val TerracotaClaroAgregar = Color(0xFFF3E2DE)
 private val TextoAgregar = Color(0xFF493B38)
-private val TextoSuaveAgregar = Color(0xFF8A7772)
+private val TextoSuaveAgregar = Color(0xFF6E5C57)
 private val BordeAgregar = Color(0xFFE9D8D2)
 private val ErrorAgregar = Color(0xFFB3261E)
 private val FondoErrorAgregar = Color(0xFFFFEEEE)
@@ -190,7 +190,21 @@ fun PantallaAgregarMedicamento(
         mutableStateOf(medicamentoInicial?.dosis?.toDoubleOrNull() ?: 1.0)
     }
     var frecuencia by remember { mutableStateOf(medicamentoInicial?.frecuencia ?: "Una vez al día") }
-    var fechaInicio by remember { mutableStateOf(fechaDesdeTexto(medicamentoInicial?.fechaInicio)) }
+    var fechaInicio by remember {
+        mutableStateOf(
+            if (medicamentoInicial == null) {
+                // Medicamento nuevo: la fecha de inicio arranca en hoy
+                FechaAgregar(
+                    dia = hoyReal.dayOfMonth.toString().padStart(2, '0'),
+                    mes = hoyReal.monthValue.toString().padStart(2, '0'),
+                    anio = hoyReal.year.toString()
+                )
+            } else {
+                // Editar: se conserva la fecha que ya tenía
+                fechaDesdeTexto(medicamentoInicial.fechaInicio)
+            }
+        )
+    }
     var fechaFinal by remember { mutableStateOf(fechaDesdeTexto(medicamentoInicial?.fechaFinal)) }
     var todosLosDias by remember { mutableStateOf(diasIniciales.size == 7) }
     var mostrarMenuPresentacion by remember { mutableStateOf(false) }

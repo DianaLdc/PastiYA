@@ -32,7 +32,7 @@ import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 
 private val FondoPermisos = Color(0xFFFAF4F4)
-private val TerracotaPermisos = Color(0xFFB85F4B)
+private val TerracotaPermisos = Color(0xFF9C4A38)
 private val TextoPermisos = Color(0xFF453A38)
 
 @Composable
@@ -196,7 +196,7 @@ fun PantallaPermisos(onContinuar: () -> Unit) {
                         "Vuelve a intentarlo.",
                 modifier = Modifier.padding(bottom = 12.dp),
                 fontSize = 14.sp,
-                color = Color(0xFFD65B55)
+                color = Color(0xFFB3261E)
             )
         }
 

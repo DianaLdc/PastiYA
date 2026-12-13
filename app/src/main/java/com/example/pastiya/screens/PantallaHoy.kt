@@ -19,6 +19,15 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
+import androidx.compose.material3.AlertDialog
+import android.content.Context
+import androidx.compose.material3.Switch
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.material3.SwitchDefaults
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -52,9 +61,9 @@ import java.time.LocalTime
 import kotlinx.coroutines.delay
 
 private val FondoHoy = Color(0xFFFAF4F4)
-private val TerracotaHoy = Color(0xFFB85F4B)
+private val TerracotaHoy = Color(0xFF9C4A38)
 private val TextoHoy = Color(0xFF453A38)
-private val TextoSecundarioHoy = Color(0xFF746663)
+private val TextoSecundarioHoy = Color(0xFF5A4B48)
 private val IndicadorHoy = Color(0xFFF5E4E0)
 
 private data class DosisHoy(
@@ -79,6 +88,36 @@ fun PantallaHoy(
     onAgregarContacto: () -> Unit
 ) {
     val context = LocalContext.current
+
+    var mostrarSos by remember { mutableStateOf(false) }
+
+    val prefs = remember { context.getSharedPreferences("pastiya", Context.MODE_PRIVATE) }
+    var permitirAvisos by remember { mutableStateOf(prefs.getBoolean("familia_avisos", true)) }
+    var incluirMedicina by remember { mutableStateOf(prefs.getBoolean("familia_ve_medicina", false)) }
+
+    var audioElegido by remember { mutableStateOf(prefs.getString("audio_alarma_uri", null)) }
+    var nombreAudio by remember { mutableStateOf(prefs.getString("audio_alarma_nombre", null)) }
+
+    val elegirAudio = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            try {
+                context.contentResolver.takePersistableUriPermission(
+                    uri,
+                    Intent.FLAG_GRANT_READ_URI_PERMISSION
+                )
+            } catch (_: Exception) {
+            }
+            val nombre = obtenerNombreArchivo(context, uri)
+            audioElegido = uri.toString()
+            nombreAudio = nombre
+            prefs.edit()
+                .putString("audio_alarma_uri", uri.toString())
+                .putString("audio_alarma_nombre", nombre)
+                .apply()
+        }
+    }
 
     val medicamentos by dao.listar().collectAsState(
         initial = emptyList()
@@ -289,6 +328,148 @@ fun PantallaHoy(
 
             Spacer(modifier = Modifier.height(14.dp))
 
+            // Botón SOS: pide ayuda al contacto de confianza
+            Button(
+                onClick = { mostrarSos = true },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(68.dp),
+                shape = RoundedCornerShape(20.dp),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = Color(0xFFB3261E),
+                    contentColor = Color.White
+                )
+            ) {
+                Text(
+                    text = "SOS · Pedir ayuda",
+                    fontSize = 22.sp,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+
+            Spacer(modifier = Modifier.height(14.dp))
+
+            if (mostrarSos) {
+                val hayContacto = !telefonoContacto.isNullOrBlank()
+                val nombreAyuda = nombreContacto?.takeIf { it.isNotBlank() }
+                    ?: "tu contacto de confianza"
+
+                AlertDialog(
+                    onDismissRequest = { mostrarSos = false },
+                    containerColor = Color.White,
+                    title = {
+                        Text(
+                            text = if (hayContacto) "¿Pedir ayuda?" else "Falta un contacto",
+                            fontSize = 24.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = TextoHoy
+                        )
+                    },
+                    text = {
+                        Column {
+                            Text(
+                                text = if (hayContacto) {
+                                    "Puedes llamar o escribir a $nombreAyuda."
+                                } else {
+                                    "Agrega un contacto de confianza para poder pedir ayuda desde aquí."
+                                },
+                                fontSize = 18.sp,
+                                color = TextoHoy
+                            )
+
+                            Spacer(modifier = Modifier.height(16.dp))
+
+                            if (hayContacto) {
+                                Button(
+                                    onClick = {
+                                        val llamada = Intent(
+                                            Intent.ACTION_DIAL,
+                                            Uri.parse("tel:${Uri.encode(telefonoContacto.orEmpty())}")
+                                        )
+                                        context.startActivity(llamada)
+                                        mostrarSos = false
+                                    },
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(60.dp),
+                                    shape = RoundedCornerShape(16.dp),
+                                    colors = ButtonDefaults.buttonColors(
+                                        containerColor = Color(0xFFB3261E),
+                                        contentColor = Color.White
+                                    )
+                                ) {
+                                    Text(
+                                        text = "Llamar ahora",
+                                        fontSize = 20.sp,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
+
+                                Spacer(modifier = Modifier.height(10.dp))
+
+                                OutlinedButton(
+                                    onClick = {
+                                        val mensaje = Intent(
+                                            Intent.ACTION_SENDTO,
+                                            Uri.parse("smsto:${Uri.encode(telefonoContacto.orEmpty())}")
+                                        ).apply {
+                                            putExtra(
+                                                "sms_body",
+                                                "Necesito ayuda. Te escribo desde PastiYA."
+                                            )
+                                        }
+                                        context.startActivity(mensaje)
+                                        mostrarSos = false
+                                    },
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(60.dp),
+                                    shape = RoundedCornerShape(16.dp)
+                                ) {
+                                    Text(
+                                        text = "Enviar mensaje",
+                                        fontSize = 20.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = TerracotaHoy
+                                    )
+                                }
+                            } else {
+                                Button(
+                                    onClick = {
+                                        mostrarSos = false
+                                        onAgregarContacto()
+                                    },
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(60.dp),
+                                    shape = RoundedCornerShape(16.dp),
+                                    colors = ButtonDefaults.buttonColors(
+                                        containerColor = TerracotaHoy,
+                                        contentColor = Color.White
+                                    )
+                                ) {
+                                    Text(
+                                        text = "Agregar contacto",
+                                        fontSize = 20.sp,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
+                            }
+                        }
+                    },
+                    confirmButton = {},
+                    dismissButton = {
+                        TextButton(onClick = { mostrarSos = false }) {
+                            Text(
+                                text = "Cancelar",
+                                fontSize = 18.sp,
+                                color = TextoHoy
+                            )
+                        }
+                    }
+                )
+            }
+
             if (!telefonoContacto.isNullOrBlank()) {
                 Card(
                     modifier = Modifier
@@ -433,6 +614,158 @@ fun PantallaHoy(
                 }
             }
 
+            if (!telefonoContacto.isNullOrBlank()) {
+                Spacer(modifier = Modifier.height(14.dp))
+
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(20.dp),
+                    colors = CardDefaults.cardColors(containerColor = Color.White)
+                ) {
+                    Column(modifier = Modifier.padding(16.dp)) {
+                        Text(
+                            text = "Mi familia y mis avisos",
+                            fontSize = 18.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = TerracotaHoy
+                        )
+
+                        Spacer(modifier = Modifier.height(8.dp))
+
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                text = "Poder avisar a mi contacto si se me pasa una toma",
+                                fontSize = 17.sp,
+                                color = TextoHoy,
+                                modifier = Modifier.weight(1f)
+                            )
+                            Switch(
+                                checked = permitirAvisos,
+                                onCheckedChange = {
+                                    permitirAvisos = it
+                                    prefs.edit().putBoolean("familia_avisos", it).apply()
+                                },
+                                colors = SwitchDefaults.colors(
+                                    checkedThumbColor = Color.White, checkedTrackColor = Color(0xFFC8664D), checkedBorderColor = Color(0xFFC8664D), uncheckedThumbColor = Color(0xFF6E5C57), uncheckedTrackColor = Color(0xFFF1E8E5), uncheckedBorderColor = Color(0xFF6E5C57)
+                                )
+                            )
+                        }
+
+                        Spacer(modifier = Modifier.height(10.dp))
+
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                text = "Incluir el nombre de la medicina en el aviso",
+                                fontSize = 17.sp,
+                                color = TextoHoy,
+                                modifier = Modifier.weight(1f)
+                            )
+                            Switch(
+                                checked = incluirMedicina,
+                                enabled = permitirAvisos,
+                                onCheckedChange = {
+                                    incluirMedicina = it
+                                    prefs.edit().putBoolean("familia_ve_medicina", it).apply()
+                                },
+                                colors = SwitchDefaults.colors(
+                                    checkedThumbColor = Color.White, checkedTrackColor = Color(0xFFC8664D), checkedBorderColor = Color(0xFFC8664D), uncheckedThumbColor = Color(0xFF6E5C57), uncheckedTrackColor = Color(0xFFF1E8E5), uncheckedBorderColor = Color(0xFF6E5C57)
+                                )
+                            )
+                        }
+
+                        Spacer(modifier = Modifier.height(8.dp))
+
+                        Text(
+                            text = "Tú decides qué ve tu contacto. Nada se envía solo: siempre lo confirmas antes de enviar.",
+                            fontSize = 15.sp,
+                            color = TextoSecundarioHoy
+                        )
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(14.dp))
+
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(20.dp),
+                colors = CardDefaults.cardColors(containerColor = Color.White)
+            ) {
+                Column(modifier = Modifier.padding(16.dp)) {
+                    Text(
+                        text = "Sonido de mi recordatorio",
+                        fontSize = 18.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = TerracotaHoy
+                    )
+
+                    Spacer(modifier = Modifier.height(8.dp))
+
+                    Text(
+                        text = if (audioElegido != null) {
+                            "Audio elegido: ${nombreAudio ?: "mi audio"}"
+                        } else {
+                            "Ahora te avisa la voz de Pasti. Puedes elegir un audio, por ejemplo la voz de un familiar."
+                        },
+                        fontSize = 17.sp,
+                        color = TextoHoy
+                    )
+
+                    Spacer(modifier = Modifier.height(12.dp))
+
+                    Button(
+                        onClick = { elegirAudio.launch(arrayOf("audio/*")) },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(56.dp),
+                        shape = RoundedCornerShape(16.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = TerracotaHoy,
+                            contentColor = Color.White
+                        )
+                    ) {
+                        Text(
+                            text = "Elegir un audio",
+                            fontSize = 18.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+
+                    if (audioElegido != null) {
+                        Spacer(modifier = Modifier.height(8.dp))
+
+                        OutlinedButton(
+                            onClick = {
+                                audioElegido = null
+                                nombreAudio = null
+                                prefs.edit()
+                                    .remove("audio_alarma_uri")
+                                    .remove("audio_alarma_nombre")
+                                    .apply()
+                            },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(52.dp),
+                            shape = RoundedCornerShape(16.dp)
+                        ) {
+                            Text(
+                                text = "Quitar audio",
+                                fontSize = 17.sp,
+                                color = TerracotaHoy
+                            )
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(8.dp))
+
+                    Text(
+                        text = "Consejo: pídele a tu familiar que te mande un audio por WhatsApp, guárdalo en tu celular y elígelo aquí.",
+                        fontSize = 15.sp,
+                        color = TextoSecundarioHoy
+                    )
+                }
+            }
+
             Spacer(modifier = Modifier.height(18.dp))
 
             Text(
@@ -457,8 +790,8 @@ fun PantallaHoy(
                 dosisHoy.forEach { dosis ->
 
                     val colorEstado = when (dosis.estado) {
-                        "TOMADA" -> Color(0xFF6E9B78)
-                        "OMITIDA" -> Color(0xFFD65B55)
+                        "TOMADA" -> Color(0xFF3F6B4A)
+                        "OMITIDA" -> Color(0xFFB3261E)
                         else -> TerracotaHoy
                     }
 
@@ -524,6 +857,45 @@ fun PantallaHoy(
                                     fontSize = 14.sp,
                                     color = colorEstado
                                 )
+
+                                if (dosis.estado == "OMITIDA" &&
+                                    permitirAvisos &&
+                                    !telefonoContacto.isNullOrBlank()
+                                ) {
+                                    val persona = nombreContacto?.takeIf { it.isNotBlank() }
+
+                                    Spacer(modifier = Modifier.height(6.dp))
+
+                                    OutlinedButton(
+                                        onClick = {
+                                            val saludo = if (persona != null) "Hola $persona," else "Hola,"
+                                            val cual = if (incluirMedicina) {
+                                                "mi medicina (${dosis.medicamentoNombre})"
+                                            } else {
+                                                "una de mis medicinas"
+                                            }
+                                            val texto = "$saludo se me pasó $cual de las ${dosis.hora}. " +
+                                                    "¿Me ayudas a acordarme? Te escribo desde PastiYA."
+                                            val enlace = Intent(
+                                                Intent.ACTION_VIEW,
+                                                Uri.parse(
+                                                    "https://wa.me/51${Uri.encode(telefonoContacto.orEmpty())}" +
+                                                            "?text=${Uri.encode(texto)}"
+                                                )
+                                            )
+                                            context.startActivity(enlace)
+                                        },
+                                        modifier = Modifier.height(48.dp),
+                                        shape = RoundedCornerShape(14.dp)
+                                    ) {
+                                        Text(
+                                            text = "Avisar a ${persona ?: "mi contacto"}",
+                                            fontSize = 16.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = TerracotaHoy
+                                        )
+                                    }
+                                }
                             }
                         }
                     }
@@ -607,5 +979,17 @@ fun PantallaHoy(
             onIrAHistorial = onVerHistorial,
             onIrAPasti = onVerPasti
         )
+
+    }
+}
+
+private fun obtenerNombreArchivo(context: Context, uri: Uri): String {
+    return try {
+        context.contentResolver.query(uri, null, null, null, null)?.use { cursor ->
+            val indice = cursor.getColumnIndex(android.provider.OpenableColumns.DISPLAY_NAME)
+            if (indice >= 0 && cursor.moveToFirst()) cursor.getString(indice) else null
+        } ?: "Audio elegido"
+    } catch (_: Exception) {
+        "Audio elegido"
     }
 }

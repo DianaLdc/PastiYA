@@ -35,7 +35,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 private val FondoGuia = Color(0xFFFAF4F4)
-private val TerracotaGuia = Color(0xFFB85F4B)
+private val TerracotaGuia = Color(0xFF9C4A38)
 private val TextoGuia = Color(0xFF453A38)
 private val PuntoApagado = Color(0xFFD9CFCD)
 

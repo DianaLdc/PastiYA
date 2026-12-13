@@ -47,9 +47,9 @@ import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 private val FondoMed = Color(0xFFFAF4F4)
-private val TerracotaMed = Color(0xFFB85F4B)
+private val TerracotaMed = Color(0xFF9C4A38)
 private val TextoMed = Color(0xFF453A38)
-private val TextoSuaveMed = Color(0xFF746663)
+private val TextoSuaveMed = Color(0xFF5A4B48)
 private val CrudoMed = Color(0xFFFFFFFF)
 private val VerdeMed = Color(0xFF2E7D55)
 private val AmbarMed = Color(0xFFB26A00)

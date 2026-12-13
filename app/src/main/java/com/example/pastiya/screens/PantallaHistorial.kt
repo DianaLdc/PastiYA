@@ -35,11 +35,11 @@ import java.time.ZoneId
 
 // COLORES DEL HISTORIAL
 private val FondoHistorial = Color(0xFFFAF4F4)
-private val TerracotaHistorial = Color(0xFFB85F4B)
+private val TerracotaHistorial = Color(0xFF9C4A38)
 private val TextoHistorial = Color(0xFF453A38)
-private val SecundarioHistorial = Color(0xFF746663)
+private val SecundarioHistorial = Color(0xFF5A4B48)
 private val BordeHistorial = Color(0xFFE9D8D2)
-private val VerdeHistorial = Color(0xFF6E9B78)
+private val VerdeHistorial = Color(0xFF3F6B4A)
 private val RojoHistorial = Color(0xFFC66B65)
 private val AmarilloHistorial = Color(0xFFE5B75C)
 private val IndicadorHistorial = Color(0xFFF5E4E0)
