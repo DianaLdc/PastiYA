@@ -2,6 +2,7 @@
 package com.example.pastiya
 
 import android.os.Bundle
+import com.example.pastiya.screens.PantallaBateria
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -60,6 +61,7 @@ import android.provider.Settings
 import androidx.compose.runtime.LaunchedEffect
 import androidx.activity.compose.BackHandler
 import com.example.pastiya.alarma.AlarmaScheduler
+import com.example.pastiya.screens.PantallaGuia
 
 private val FondoPasti = Color(0xFFFAF4F4)
 private val TerracotaPasti = Color(0xFFB85F4B)
@@ -217,6 +219,13 @@ class MainActivity : ComponentActivity() {
                         // 1. BIENVENIDA
                         "bienvenida" -> PantallaBienvenida(
                             onContinuar = {
+                                navegarA("guia")
+                            }
+                        )
+
+                        // 1.5 RECORRIDO: para qué sirve PastiYA
+                        "guia" -> PantallaGuia(
+                            onTerminar = {
                                 navegarA("permisos")
                             }
                         )
@@ -230,6 +239,13 @@ class MainActivity : ComponentActivity() {
 
                         // 3. PERMISO DE SUPERPOSICIÓN
                         "superposicion" -> PantallaSuperposicion(
+                            onContinuar = {
+                                navegarA("bateria")
+                            }
+                        )
+
+                        // 3.5 PERMISO DE BATERÍA (para que suene con la pantalla apagada)
+                        "bateria" -> PantallaBateria(
                             onContinuar = {
                                 navegarA("contacto")
                             }

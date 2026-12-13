@@ -14,6 +14,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -80,6 +81,20 @@ fun PantallaPasti(
     var mensaje by remember { mutableStateOf("") }
     var oido by remember { mutableStateOf<SpeechRecognizer?>(null) }
 
+    // Ánimo de Pasti según las tomas de hoy
+    val hoyISO = remember { LocalDate.now().format(DateTimeFormatter.ISO_LOCAL_DATE) }
+    val registrosHoy by remember {
+        AppDatabase.obtener(contexto.applicationContext)
+            .medicamentoDao()
+            .listarRegistrosPorFecha(hoyISO)
+    }.collectAsState(initial = emptyList())
+    val estadoPasti = AnimoPasti.calcular(registrosHoy)
+    val mensajePasti = AnimoPasti.mensaje(
+        estadoPasti,
+        registrosHoy,
+        LocalDate.now().dayOfYear
+    )
+
     DisposableEffect(Unit) {
         onDispose { oido?.destroy() }
     }
@@ -98,7 +113,7 @@ fun PantallaPasti(
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Text(
-                text = "Pasti está contigo",
+                text = estadoPasti.titulo,
                 fontSize = 28.sp,
                 fontWeight = FontWeight.Bold,
                 color = TerracotaPastiPantalla,
@@ -108,7 +123,7 @@ fun PantallaPasti(
             Spacer(modifier = Modifier.height(12.dp))
 
             Text(
-                text = "Cada vez que confirmes una toma, Pasti podrá celebrar contigo.",
+                text = mensajePasti,
                 fontSize = 19.sp,
                 color = TextoPastiPantalla,
                 textAlign = TextAlign.Center
@@ -117,18 +132,9 @@ fun PantallaPasti(
             Spacer(modifier = Modifier.height(24.dp))
 
             Image(
-                painter = painterResource(R.drawable.pasti_maine_coon),
+                painter = imagenPasti(estadoPasti),
                 contentDescription = "Pasti, la mascota de PastiYA",
                 modifier = Modifier.size(240.dp)
-            )
-
-            Spacer(modifier = Modifier.height(20.dp))
-
-            Text(
-                text = "Pronto verás aquí sus expresiones y momentos especiales.",
-                fontSize = 17.sp,
-                color = TextoSecundarioPastiPantalla,
-                textAlign = TextAlign.Center
             )
 
             Spacer(modifier = Modifier.height(20.dp))

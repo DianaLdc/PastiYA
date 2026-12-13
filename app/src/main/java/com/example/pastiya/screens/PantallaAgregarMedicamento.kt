@@ -207,11 +207,22 @@ fun PantallaAgregarMedicamento(
         mutableStateOf(medicamentoInicial?.minutosPosponer ?: 10)
     }
 
+    // Plantilla por enfermedad elegida ("" = ninguna)
+    var plantillaElegida by remember { mutableStateOf("") }
+
     val diasSeleccionados = remember {
         mutableStateListOf<Int>().apply { addAll(diasIniciales) }
     }
     val horarios = remember {
         mutableStateListOf<HorarioAgregar>().apply { addAll(horariosIniciales) }
+    }
+
+    // Solo sugiere el nombre (si aplica). El horario, la frecuencia y el aviso los elige la persona.
+    fun aplicarPlantilla(plantilla: PlantillaEnfermedad) {
+        plantillaElegida = plantilla.clave
+        if (nombre.isBlank() && plantilla.nombreSugerido.isNotBlank()) {
+            nombre = plantilla.nombreSugerido
+        }
     }
 
     val presentaciones = listOf(
@@ -534,6 +545,31 @@ fun PantallaAgregarMedicamento(
                 fontSize = 15.sp
             )
             Spacer(Modifier.height(18.dp))
+
+            if (!esEdicion) {
+                SeccionAgregar("¿Para qué es tu medicina?") {
+                    PlantillasEnfermedad.todas.forEach { plantilla ->
+                        OpcionEstiloAviso(
+                            titulo = plantilla.titulo,
+                            detalle = "",
+                            seleccionada = plantillaElegida == plantilla.clave,
+                            alElegir = { aplicarPlantilla(plantilla) }
+                        )
+                        Spacer(Modifier.height(10.dp))
+                    }
+
+                    val elegida = PlantillasEnfermedad.todas
+                        .firstOrNull { it.clave == plantillaElegida }
+                    if (elegida != null && elegida.consejo.isNotBlank()) {
+                        Text(
+                            elegida.consejo,
+                            color = TextoAgregar,
+                            fontSize = 18.sp
+                        )
+                    }
+                }
+                Spacer(Modifier.height(14.dp))
+            }
 
             SeccionAgregar("Medicamento") {
                 val nombreVacio = intentoGuardar && nombre.isBlank()
@@ -1419,8 +1455,10 @@ private fun OpcionEstiloAviso(
     ) {
         Column(modifier = Modifier.weight(1f)) {
             Text(titulo, color = TextoAgregar, fontSize = 19.sp, fontWeight = FontWeight.Bold)
-            Spacer(Modifier.height(2.dp))
-            Text(detalle, color = TextoSuaveAgregar, fontSize = 15.sp)
+            if (detalle.isNotBlank()) {
+                Spacer(Modifier.height(2.dp))
+                Text(detalle, color = TextoSuaveAgregar, fontSize = 15.sp)
+            }
         }
         if (seleccionada) {
             Text("✓", color = TerracotaAgregar, fontSize = 24.sp, fontWeight = FontWeight.Bold)
