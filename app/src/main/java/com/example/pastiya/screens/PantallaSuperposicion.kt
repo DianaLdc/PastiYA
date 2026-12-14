@@ -38,7 +38,7 @@ import androidx.compose.ui.unit.sp
 import com.example.pastiya.R
 
 private val FondoSuperposicion = Color(0xFFFAF4F4)
-private val TerracotaSuperposicion = Color(0xFFB85F4B)
+private val TerracotaSuperposicion = Color(0xFF9C4A38)
 private val TextoSuperposicion = Color(0xFF453A38)
 
 @Composable

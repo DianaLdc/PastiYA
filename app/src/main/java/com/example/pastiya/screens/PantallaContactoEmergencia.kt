@@ -34,7 +34,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.pastiya.R
 
-private val TerracotaContacto = Color(0xFFB85F4B)
+private val TerracotaContacto = Color(0xFF9C4A38)
 private val TextoContacto = Color(0xFF453A38)
 
 @Composable
@@ -130,13 +130,16 @@ fun PantallaContactoEmergencia(
             label = { Text("Celular (9 dígitos)") },
             modifier = Modifier.fillMaxWidth(),
             singleLine = true,
-            isError = telefono.isNotEmpty() &&
-                    (!telefono.startsWith("9") || telefono.length < 9),
+            isError = false,
             supportingText = {
-                if (telefono.isNotEmpty() && !telefono.startsWith("9")) {
-                    Text("Debe empezar con 9")
-                } else if (telefono.isNotEmpty() && telefono.length < 9) {
-                    Text("Faltan ${9 - telefono.length} dígitos")
+                val mensaje = when {
+                    telefono.isNotEmpty() && !telefono.startsWith("9") -> "Debe empezar con 9"
+                    telefono.isNotEmpty() && telefono.length < 9 ->
+                        "Faltan ${9 - telefono.length} dígitos"
+                    else -> ""
+                }
+                if (mensaje.isNotEmpty()) {
+                    Text(mensaje, color = Color(0xFFB3261E), fontSize = 14.sp)
                 }
             },
             textStyle = TextStyle(fontSize = 20.sp),
@@ -157,6 +160,16 @@ fun PantallaContactoEmergencia(
 
         Spacer(modifier = Modifier.height(8.dp))
 
+        if (!(nombre.isNotBlank() && telefono.length == 9 && telefono.startsWith("9"))) {
+            Text(
+                text = "Escribe el nombre y un celular de 9 dígitos que empiece con 9.",
+                modifier = Modifier.fillMaxWidth(),
+                fontSize = 14.sp,
+                color = TextoContacto
+            )
+            Spacer(modifier = Modifier.height(8.dp))
+        }
+
         Button(
             onClick = { onGuardar(nombre.trim(), telefono.trim()) },
             enabled = nombre.isNotBlank() &&
@@ -167,7 +180,9 @@ fun PantallaContactoEmergencia(
                 .height(64.dp),
             colors = ButtonDefaults.buttonColors(
                 containerColor = TerracotaContacto,
-                contentColor = Color.White
+                contentColor = Color.White,
+                disabledContainerColor = Color(0xFFD9CBC7),
+                disabledContentColor = Color(0xFF5A4A46)
             )
         ) {
             Text(
@@ -202,11 +217,17 @@ fun PantallaContactoEmergencia(
 private fun coloresCampoContacto() = OutlinedTextFieldDefaults.colors(
     focusedTextColor = TextoContacto,
     unfocusedTextColor = TextoContacto,
+    errorTextColor = TextoContacto,
     focusedBorderColor = TerracotaContacto,
-    unfocusedBorderColor = Color(0xFF8A7772),
+    unfocusedBorderColor = Color(0xFF6E5C57),
+    errorBorderColor = Color(0xFFB3261E),
     focusedLabelColor = TerracotaContacto,
     unfocusedLabelColor = TextoContacto,
+    errorLabelColor = Color(0xFFB3261E),
     cursorColor = TerracotaContacto,
+    errorCursorColor = Color(0xFFB3261E),
     focusedContainerColor = Color.White,
-    unfocusedContainerColor = Color.White
+    unfocusedContainerColor = Color.White,
+    errorContainerColor = Color.White,
+    errorSupportingTextColor = Color(0xFFB3261E)
 )

@@ -42,9 +42,9 @@ import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 
 private val FondoPasti = Color(0xFFFAF4F4)
-private val TerracotaPastiPantalla = Color(0xFFB85F4B)
+private val TerracotaPastiPantalla = Color(0xFF9C4A38)
 private val TextoPastiPantalla = Color(0xFF453A38)
-private val TextoSecundarioPastiPantalla = Color(0xFF746663)
+private val TextoSecundarioPastiPantalla = Color(0xFF5A4B48)
 
 // Revisa las tomas de hoy y arma lo que Pasti responde (siempre con ánimo, sin culpar)
 private suspend fun armarRespuesta(context: Context): String = withContext(Dispatchers.IO) {

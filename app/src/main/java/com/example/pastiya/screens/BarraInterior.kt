@@ -15,7 +15,7 @@ import androidx.compose.ui.unit.sp
 import com.example.pastiya.R
 
 private val FondoBarra = Color(0xFFF3E2DE)
-private val Terracota = Color(0xFFB85F4B)
+private val Terracota = Color(0xFF9C4A38)
 private val TextoInactivo = Color(0xFF786B68)
 
 @Composable

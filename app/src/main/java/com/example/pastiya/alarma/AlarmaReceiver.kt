@@ -190,7 +190,7 @@ class AlarmaReceiver : BroadcastReceiver() {
         val notification = NotificationCompat.Builder(context, canal)
             .setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
             .setLargeIcon(BitmapFactory.decodeResource(context.resources, R.mipmap.pasti_logo))
-            .setColor(0xFFB85F4B.toInt())
+            .setColor(0xFF9C4A38.toInt())
             .setContentTitle("Es hora de tu recordatorio")
             .setContentText("Tienes una dosis programada. Abre PastiYA para revisarla.")
             .setCategory(NotificationCompat.CATEGORY_ALARM)

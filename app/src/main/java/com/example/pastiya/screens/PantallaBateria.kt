@@ -40,7 +40,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 private val FondoBateria = Color(0xFFFAF4F4)
-private val TerracotaBateria = Color(0xFFB85F4B)
+private val TerracotaBateria = Color(0xFF9C4A38)
 private val TextoBateria = Color(0xFF453A38)
 private val VerdeBateria = Color(0xFF2E7D55)
 
